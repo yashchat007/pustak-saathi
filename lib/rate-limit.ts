@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { query } from "./db";
 
-export type PaidRouteKind = "summarize" | "tts" | "quiz" | "grade" | "transcribe" | "ask";
+export type PaidRouteKind = "summarize" | "tts" | "quiz" | "grade" | "transcribe" | "ask" | "translate" | "doc";
 
 type LimitRule = {
   ipHour: number;
@@ -15,6 +15,8 @@ const RULES: Record<PaidRouteKind, LimitRule> = {
   grade: { ipHour: 60, globalDay: 400 },
   transcribe: { ipHour: 30, globalDay: 300 },
   ask: { ipHour: 20, globalDay: 150 },
+  translate: { ipHour: 20, globalDay: 100 },
+  doc: { ipHour: 8, globalDay: 40 },
 };
 
 type MemoryBucket = {
@@ -43,19 +45,65 @@ function dayWindowStart(now = Date.now()): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+function firstHeaderValue(value: string | null): string {
+  return value?.split(",")[0]?.trim() ?? "";
+}
+
 export function clientKeyFromRequest(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  const raw = forwarded || realIp || "unknown";
+  const platformForwarded = firstHeaderValue(request.headers.get("x-vercel-forwarded-for"));
+  const realIp = request.headers.get("x-real-ip")?.trim() ?? "";
+  const forwarded = firstHeaderValue(request.headers.get("x-forwarded-for"));
+  const raw = platformForwarded || realIp || forwarded || "unknown";
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
+function allowedHosts(request: Request): Set<string> {
+  const hosts = new Set<string>();
+  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host")).toLowerCase();
+  const host = request.headers.get("host")?.trim().toLowerCase() ?? "";
+  const urlHost = new URL(request.url).host.toLowerCase();
+  if (forwardedHost) {
+    hosts.add(forwardedHost);
+  }
+  if (host) {
+    hosts.add(host);
+  }
+  if (urlHost) {
+    hosts.add(urlHost);
+  }
+  return hosts;
+}
+
+function headerHost(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    return new URL(value).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export function isSameAppRequest(request: Request): boolean {
-  const site = request.headers.get("sec-fetch-site");
-  if (!site) {
+  const site = request.headers.get("sec-fetch-site")?.trim().toLowerCase() ?? "";
+  if (site === "same-origin" || site === "none") {
     return true;
   }
-  return site === "same-origin" || site === "none";
+  if (site) {
+    return false;
+  }
+
+  const allowed = allowedHosts(request);
+  const origin = headerHost(request.headers.get("origin"));
+  if (origin) {
+    return allowed.has(origin);
+  }
+  const referer = headerHost(request.headers.get("referer"));
+  if (referer) {
+    return allowed.has(referer);
+  }
+  return false;
 }
 
 function hitMemory(bucket: string, limit: number, windowMs: number, now = Date.now()): boolean {
@@ -96,12 +144,22 @@ async function allow(bucket: string, limit: number, windowStart: Date, windowMs:
   return hitMemory(bucket, limit, windowMs);
 }
 
+export function requireSameAppRequest(
+  request: Request,
+): { ok: true } | { ok: false; error: string; status: number } {
+  if (!isSameAppRequest(request)) {
+    return { ok: false, error: "This request did not come from the app.", status: 403 };
+  }
+  return { ok: true };
+}
+
 export async function consumePaidRouteQuota(
   request: Request,
   kind: PaidRouteKind,
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
-  if (!isSameAppRequest(request)) {
-    return { ok: false, error: "This request did not come from the app.", status: 403 };
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return sameApp;
   }
 
   const rules = RULES[kind];

@@ -36,7 +36,9 @@ export type TtsResponse = {
 };
 
 export type DocStartResponse = {
-  job_id: string;
+  job_id?: string;
+  text?: string;
+  cached?: boolean;
 };
 
 export type DocStatusResponse = {
@@ -122,16 +124,20 @@ export type GradeResponse = {
 
 export type BookCacheResponse = {
   summary: string | null;
+  summaryEn: string | null;
+  extractedText: string | null;
   audioParts: number;
   questions: QuizQuestion[] | null;
 };
 
 export type TranslateRequest = {
   text: string;
+  fileHash?: string;
 };
 
 export type TranslateResponse = {
   translated_text: string;
+  cached: boolean;
 };
 
 export type ProgressRecord = {

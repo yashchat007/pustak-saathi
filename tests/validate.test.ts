@@ -5,6 +5,7 @@ import {
   validateGradeRequest,
   validateSummarizeRequest,
   validateTtsRequest,
+  validateTranslateRequest,
 } from "../lib/validate";
 
 describe("validateSummarizeRequest", () => {
@@ -87,5 +88,18 @@ describe("validateGradeRequest", () => {
       true,
     );
     assert.equal(validateGradeRequest({ question: "Who?" }).ok, false);
+  });
+});
+
+describe("validateTranslateRequest", () => {
+  it("accepts a summary longer than one Mayura call", () => {
+    assert.equal(
+      validateTranslateRequest({
+        text: "हिंदी सारांश। ".repeat(80),
+        fileHash: "abcdef123456",
+      }).ok,
+      true,
+    );
+    assert.equal(validateTranslateRequest({ text: "" }).ok, false);
   });
 });

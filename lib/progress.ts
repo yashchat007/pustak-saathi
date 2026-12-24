@@ -86,6 +86,10 @@ export async function saveMissedQuestion(
   const rows = await query<MissedQuestion>(
     `INSERT INTO missed_questions (user_id, book, question, expected_answer, user_answer, fixed)
      VALUES ($1, $2, $3, $4, $5, false)
+     ON CONFLICT (user_id, book, question) DO UPDATE
+     SET expected_answer = EXCLUDED.expected_answer,
+         user_answer = EXCLUDED.user_answer,
+         fixed = false
      RETURNING id, user_id, book, question, expected_answer, user_answer, fixed`,
     [input.user_id, input.book, input.question, input.expected_answer, input.user_answer],
   );
@@ -94,6 +98,16 @@ export async function saveMissedQuestion(
   }
 
   const store = memory();
+  const existing = store.missed.find(
+    (entry) =>
+      entry.user_id === input.user_id && entry.book === input.book && entry.question === input.question,
+  );
+  if (existing) {
+    existing.expected_answer = input.expected_answer;
+    existing.user_answer = input.user_answer;
+    existing.fixed = false;
+    return { item: existing, stored: false };
+  }
   const item: MissedQuestion = {
     id: store.nextId,
     user_id: input.user_id,
@@ -108,6 +122,20 @@ export async function saveMissedQuestion(
   return { item, stored: false };
 }
 
+function dedupeMissed(items: MissedQuestion[]): MissedQuestion[] {
+  const seen = new Set<string>();
+  const unique: MissedQuestion[] = [];
+  for (const item of items) {
+    const key = `${item.user_id}::${item.book}::${item.question}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    unique.push(item);
+  }
+  return unique;
+}
+
 export async function loadMissedQuestions(
   userId: string,
 ): Promise<{ items: MissedQuestion[]; stored: boolean }> {
@@ -119,10 +147,13 @@ export async function loadMissedQuestions(
     [userId],
   );
   if (rows) {
-    return { items: rows.map((row) => ({ ...row, id: Number(row.id) })), stored: true };
+    return {
+      items: dedupeMissed(rows.map((row) => ({ ...row, id: Number(row.id) }))),
+      stored: true,
+    };
   }
   return {
-    items: memory().missed.filter((item) => item.user_id === userId),
+    items: dedupeMissed(memory().missed.filter((item) => item.user_id === userId)),
     stored: false,
   };
 }

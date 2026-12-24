@@ -1,19 +1,30 @@
 import type { QuizResponse } from "@/lib/contracts";
 import { jsonError, readJsonBody } from "@/lib/http";
-import { makeQuizQuestions } from "@/lib/quiz";
-import { consumePaidRouteQuota } from "@/lib/rate-limit";
+import { makeQuizQuestions, readCachedQuiz } from "@/lib/quiz";
+import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
 import { validateQuizRequest } from "@/lib/validate";
 
 export async function POST(request: Request): Promise<Response> {
-  const quota = await consumePaidRouteQuota(request, "quiz");
-  if (!quota.ok) {
-    return jsonError(quota.error, quota.status);
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
   }
 
   const parsed = validateQuizRequest(await readJsonBody(request));
   if (!parsed.ok) {
     return jsonError(parsed.error, 400);
+  }
+
+  const cached = await readCachedQuiz(parsed.value);
+  if (cached) {
+    const body: QuizResponse = cached;
+    return Response.json(body);
+  }
+
+  const quota = await consumePaidRouteQuota(request, "quiz");
+  if (!quota.ok) {
+    return jsonError(quota.error, quota.status);
   }
 
   try {

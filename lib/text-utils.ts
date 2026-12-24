@@ -3,7 +3,8 @@ export const TTS_CHUNK_CHARS = 2_500;
 export const MAX_SUMMARIZE_CHARS = 24_000;
 export const MAX_TTS_CHARS = 4_000;
 export const MAX_BOOK_CHARS = 200_000;
-export const MIN_USEFUL_TEXT_CHARS = 40;
+export const MIN_USEFUL_TEXT_CHARS = 200;
+export const MAYURA_MAX_CHARS = 1_000;
 
 const SENTENCE_END = /(?<=[.!?।॥])\s+/;
 
@@ -91,12 +92,19 @@ export function isTextUsable(text: string): boolean {
   }
 
   const letters = compact.replace(/[^\p{L}\p{N}]+/gu, "");
-  if (letters.length < MIN_USEFUL_TEXT_CHARS / 2) {
+  if (letters.length < MIN_USEFUL_TEXT_CHARS) {
+    return false;
+  }
+  if (letters.length / compact.length < 0.5) {
     return false;
   }
 
   const replacementChars = (compact.match(/\uFFFD/g) ?? []).length;
   return replacementChars / compact.length < 0.05;
+}
+
+export function splitForMayura(text: string): string[] {
+  return chunkText(text, MAYURA_MAX_CHARS);
 }
 
 export function safeJsonParse<T>(raw: string): T | null {
@@ -158,26 +166,81 @@ export type SummaryChunkPlan = {
   usedChapters: boolean;
 };
 
+export function packNeighbouringChapters(chapters: string[], maxChars: number): string[] {
+  const packed: string[] = [];
+  let current = "";
+
+  const pushCurrent = () => {
+    if (current) {
+      packed.push(current);
+      current = "";
+    }
+  };
+
+  for (const chapter of chapters) {
+    if (chapter.length > maxChars) {
+      pushCurrent();
+      packed.push(...chunkText(chapter, maxChars));
+      continue;
+    }
+    const joined = current ? `${current}\n\n${chapter}` : chapter;
+    if (joined.length <= maxChars) {
+      current = joined;
+    } else {
+      pushCurrent();
+      current = chapter;
+    }
+  }
+
+  pushCurrent();
+  return packed;
+}
+
+export function groupCombineBatches(parts: string[], maxChars: number): string[][] {
+  const batches: string[][] = [];
+  let current: string[] = [];
+
+  for (const part of parts) {
+    const candidate = joinSummaries([...current, part]);
+    if (current.length > 0 && candidate.length > maxChars) {
+      batches.push(current);
+      current = [part];
+    } else {
+      current.push(part);
+    }
+  }
+
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
+}
+
+export function normalizePageMarkers(text: string): string {
+  return text.replace(/\[Page (\d+)\][ \t]+/g, "[Page $1]\n");
+}
+
 export function planSummaryChunks(text: string, maxChars = SUMMARY_CHUNK_CHARS): SummaryChunkPlan {
-  const chapters = detectChapters(text);
+  const normalized = normalizePageMarkers(text);
+  const chapters = detectChapters(normalized);
   if (chapters.length < 2) {
     return {
-      chunks: chunkText(text, maxChars),
+      chunks: chunkText(normalized, maxChars),
       longChapter: false,
       usedChapters: false,
     };
   }
 
-  const chunks: string[] = [];
   let longChapter = false;
   for (const chapter of chapters) {
     if (chapter.length > maxChars) {
       longChapter = true;
-      chunks.push(...chunkText(chapter, maxChars));
-    } else {
-      chunks.push(chapter);
     }
   }
 
-  return { chunks, longChapter, usedChapters: true };
+  return {
+    chunks: packNeighbouringChapters(chapters, maxChars),
+    longChapter,
+    usedChapters: true,
+  };
 }

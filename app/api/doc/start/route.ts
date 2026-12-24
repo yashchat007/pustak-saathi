@@ -1,5 +1,5 @@
-import { comingSoon } from "@/lib/http";
+import { handleDocStart } from "@/lib/doc-route";
 
-export async function POST(): Promise<Response> {
-  return comingSoon("Document AI PDF reading");
+export async function POST(request: Request): Promise<Response> {
+  return handleDocStart(request);
 }

@@ -4,16 +4,56 @@ export type CachedBook = {
   file_hash: string;
   title: string | null;
   summary_hi: string | null;
+  summary_en: string | null;
+  extracted_text: string | null;
   quiz_json: unknown;
   audio_parts: number;
 };
 
 export async function getCachedBook(fileHash: string): Promise<CachedBook | null> {
   const rows = await query<CachedBook>(
-    "SELECT file_hash, title, summary_hi, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
+    "SELECT file_hash, title, summary_hi, summary_en, extracted_text, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
     [fileHash],
   );
   return rows?.[0] ?? null;
+}
+
+export async function getCachedChunkSummary(chunkHash: string): Promise<string | null> {
+  const rows = await query<{ summary: string }>(
+    "SELECT summary FROM chunk_summaries WHERE chunk_hash = $1",
+    [chunkHash],
+  );
+  return rows?.[0]?.summary?.trim() || null;
+}
+
+export async function saveChunkSummary(chunkHash: string, summary: string): Promise<void> {
+  await query(
+    `INSERT INTO chunk_summaries (chunk_hash, summary)
+     VALUES ($1, $2)
+     ON CONFLICT (chunk_hash) DO UPDATE
+     SET summary = COALESCE(chunk_summaries.summary, EXCLUDED.summary)`,
+    [chunkHash, summary],
+  );
+}
+
+export async function saveExtractedText(fileHash: string, extractedText: string): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, extracted_text)
+     VALUES ($1, $2)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET extracted_text = COALESCE(books_cache.extracted_text, EXCLUDED.extracted_text)`,
+    [fileHash, extractedText],
+  );
+}
+
+export async function saveEnglishSummary(fileHash: string, summaryEn: string): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, summary_en)
+     VALUES ($1, $2)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET summary_en = COALESCE(books_cache.summary_en, EXCLUDED.summary_en)`,
+    [fileHash, summaryEn],
+  );
 }
 
 export async function saveSummary(options: {

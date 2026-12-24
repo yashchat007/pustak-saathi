@@ -6,6 +6,7 @@ import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contract
 
 type ReviewMissedProps = {
   userId: string;
+  refreshKey: number;
   onProgressWarning: (message: string) => void;
 };
 
@@ -38,7 +39,7 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
+export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMissedProps) {
   const [items, setItems] = useState<MissedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, GradeVerdict>>({});
@@ -67,10 +68,19 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
         }
         const data = (await response.json()) as { items: MissedQuestion[]; stored: boolean };
         if (!cancelled) {
+          const seen = new Set<string>();
           setItems(
             data.items
               .filter((item) => !item.fixed)
-              .map((item) => ({ ...item, id: Number(item.id) })),
+              .map((item) => ({ ...item, id: Number(item.id) }))
+              .filter((item) => {
+                const key = `${item.book}::${item.question}`;
+                if (seen.has(key)) {
+                  return false;
+                }
+                seen.add(key);
+                return true;
+              }),
           );
           if (!data.stored) {
             onProgressWarning("समीक्षा इस सत्र की याद से चल रही है। Review is using in-page memory because the database is unavailable.");
@@ -90,7 +100,7 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId, onProgressWarning]);
+  }, [userId, onProgressWarning, refreshKey]);
 
   async function onCheck(item: MissedQuestion) {
     const id = Number(item.id);

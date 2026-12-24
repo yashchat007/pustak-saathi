@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  clientKeyFromRequest,
   consumePaidRouteQuota,
   isSameAppRequest,
   resetRateLimitMemoryForTests,
@@ -9,18 +10,75 @@ import {
 function requestWith(headers: Record<string, string>): Request {
   return new Request("http://127.0.0.1/api/summarize", {
     method: "POST",
-    headers,
+    headers: {
+      host: "127.0.0.1",
+      ...headers,
+    },
   });
 }
 
 describe("isSameAppRequest", () => {
-  it("allows same-origin and missing fetch metadata", () => {
-    assert.equal(isSameAppRequest(requestWith({ "sec-fetch-site": "same-origin" })), true);
-    assert.equal(isSameAppRequest(requestWith({})), true);
+  it("allows a matching Origin host", () => {
+    assert.equal(
+      isSameAppRequest(requestWith({ "sec-fetch-site": "same-origin", origin: "http://127.0.0.1" })),
+      true,
+    );
+    assert.equal(isSameAppRequest(requestWith({ referer: "http://127.0.0.1/book" })), true);
+  });
+
+  it("allows the proxy case when Origin matches x-forwarded-host", () => {
+    const request = new Request("http://localhost:3000/api/summarize", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-host": "pustak-saathi.apps.grok.bot",
+        origin: "https://pustak-saathi.apps.grok.bot",
+      },
+    });
+    assert.equal(isSameAppRequest(request), true);
+  });
+
+  it("allows sec-fetch-site same-origin even when the host header is internal", () => {
+    const request = new Request("http://localhost:3000/api/summarize", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "https://pustak-saathi.apps.grok.bot",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    assert.equal(isSameAppRequest(request), true);
+  });
+
+  it("rejects missing Origin and Referer when sec-fetch-site is absent", () => {
+    assert.equal(isSameAppRequest(requestWith({})), false);
+  });
+
+  it("rejects a spoofed Origin that is not in the allowed host set", () => {
+    assert.equal(
+      isSameAppRequest(requestWith({ origin: "https://evil.example", host: "127.0.0.1" })),
+      false,
+    );
   });
 
   it("rejects cross-site callers", () => {
-    assert.equal(isSameAppRequest(requestWith({ "sec-fetch-site": "cross-site" })), false);
+    assert.equal(
+      isSameAppRequest(requestWith({ "sec-fetch-site": "cross-site", origin: "http://127.0.0.1" })),
+      false,
+    );
+  });
+});
+
+describe("clientKeyFromRequest", () => {
+  it("prefers the platform forwarded address over a raw x-forwarded-for value", () => {
+    const trusted = clientKeyFromRequest(
+      requestWith({
+        "x-vercel-forwarded-for": "198.51.100.20",
+        "x-forwarded-for": "203.0.113.10",
+      }),
+    );
+    const spoofed = clientKeyFromRequest(requestWith({ "x-forwarded-for": "203.0.113.10" }));
+    assert.notEqual(trusted, spoofed);
   });
 });
 
@@ -30,6 +88,7 @@ describe("consumePaidRouteQuota", () => {
     const result = await consumePaidRouteQuota(
       requestWith({
         "sec-fetch-site": "same-origin",
+        origin: "http://127.0.0.1",
         "x-forwarded-for": "203.0.113.10",
       }),
       "tts",
@@ -42,6 +101,7 @@ describe("consumePaidRouteQuota", () => {
     const result = await consumePaidRouteQuota(
       requestWith({
         "sec-fetch-site": "cross-site",
+        origin: "http://127.0.0.1",
         "x-forwarded-for": "203.0.113.10",
       }),
       "summarize",
@@ -56,6 +116,7 @@ describe("consumePaidRouteQuota", () => {
     resetRateLimitMemoryForTests();
     const request = requestWith({
       "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
       "x-forwarded-for": "203.0.113.77",
     });
 

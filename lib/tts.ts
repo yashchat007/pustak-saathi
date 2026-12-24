@@ -31,7 +31,7 @@ async function hashPrefix(value: string): Promise<string> {
     .slice(0, 12);
 }
 
-export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse> {
+export async function readCachedSummaryAudio(request: TtsRequest): Promise<TtsResponse | null> {
   const storageHash =
     request.purpose === "answer"
       ? await hashPrefix(`${request.fileHash}:answer:${request.text}`)
@@ -42,6 +42,19 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
   if (cachedCount && cachedCount > 0) {
     return { hash: storageHash, parts: cachedCount, cached: true };
   }
+  return null;
+}
+
+export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse> {
+  const cached = await readCachedSummaryAudio(request);
+  if (cached) {
+    return cached;
+  }
+
+  const storageHash =
+    request.purpose === "answer"
+      ? await hashPrefix(`${request.fileHash}:answer:${request.text}`)
+      : request.fileHash;
 
   if (request.purpose === "answer") {
     const chunks = chunkText(request.text, TTS_CHUNK_CHARS);

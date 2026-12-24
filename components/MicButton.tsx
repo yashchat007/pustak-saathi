@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TranscribeResponse } from "@/lib/contracts";
+import { micStartErrorMessage } from "@/lib/mic-errors";
+import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
 type MicButtonProps = {
   disabled?: boolean;
@@ -28,10 +30,57 @@ async function readError(response: Response): Promise<string> {
 export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [level, setLevel] = useState(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const levelRef = useRef(0);
+  const stoppingRef = useRef(false);
+
+  function stopMeter() {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    analyserRef.current = null;
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context) {
+      void context.close();
+    }
+    levelRef.current = 0;
+    setLevel(0);
+  }
+
+  function startMeter(stream: MediaStream) {
+    stopMeter();
+    const context = new AudioContext();
+    const source = context.createMediaStreamSource(stream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+    audioContextRef.current = context;
+    analyserRef.current = analyser;
+    const samples = new Uint8Array(analyser.fftSize);
+
+    const tick = () => {
+      const current = analyserRef.current;
+      if (!current) {
+        return;
+      }
+      current.getByteTimeDomainData(samples);
+      levelRef.current = smoothMicLevel(levelRef.current, micLevelFromTimeDomain(samples));
+      setLevel(levelRef.current);
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    void context.resume();
+    rafRef.current = window.requestAnimationFrame(tick);
+  }
 
   useEffect(() => {
     return () => {
@@ -40,22 +89,30 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
       }
       recorderRef.current?.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
+      stopMeter();
     };
   }, []);
 
   async function stopAndSend() {
     const recorder = recorderRef.current;
-    if (!recorder) {
+    if (!recorder || stoppingRef.current || recorder.state === "inactive") {
       return;
     }
+    stoppingRef.current = true;
     setRecording(false);
+    stopMeter();
     setBusy(true);
     const blob = await new Promise<Blob>((resolve) => {
       recorder.onstop = () => {
         const type = recorder.mimeType || pickMimeType().mimeType;
         resolve(new Blob(chunksRef.current, { type }));
       };
-      recorder.stop();
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      } else {
+        const type = recorder.mimeType || pickMimeType().mimeType;
+        resolve(new Blob(chunksRef.current, { type }));
+      }
     });
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
@@ -75,6 +132,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
     } catch (error) {
       onError(error instanceof Error ? error.message : "आवाज़ समझ नहीं आई। Could not transcribe.");
     } finally {
+      stoppingRef.current = false;
       setBusy(false);
     }
   }
@@ -109,18 +167,27 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
       streamRef.current = stream;
       recorderRef.current = recorder;
       recorder.start();
+      startMeter(stream);
       setRecording(true);
       timerRef.current = window.setTimeout(() => {
         void stopAndSend();
       }, 30_000);
-    } catch {
-      onError("माइक की अनुमति नहीं मिली। Microphone permission is needed for voice answers.");
+    } catch (error) {
+      stopMeter();
+      onError(micStartErrorMessage(error));
     }
   }
 
   return (
-    <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => void onClick()}>
-      {busy ? "Listening..." : recording ? "Stop" : "Mic"}
-    </button>
+    <div className="mic-control">
+      <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => void onClick()}>
+        {busy ? "Listening..." : recording ? "Stop" : "Mic"}
+      </button>
+      {recording ? (
+        <div className="mic-level" aria-hidden="true">
+          <div className="mic-level-fill" style={{ width: `${Math.round(level * 100)}%` }} />
+        </div>
+      ) : null}
+    </div>
   );
 }

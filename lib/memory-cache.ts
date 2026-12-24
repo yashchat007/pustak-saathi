@@ -2,11 +2,14 @@ import type { QuizQuestion } from "./contracts";
 
 type MemoryBook = {
   summary?: string;
+  summaryEn?: string;
+  extractedText?: string;
   questions?: QuizQuestion[];
 };
 
 type GlobalMemory = {
   books?: Map<string, MemoryBook>;
+  chunks?: Map<string, string>;
 };
 
 const globalMemory = globalThis as typeof globalThis & { __pustakMemory?: GlobalMemory };
@@ -44,4 +47,46 @@ export function saveMemoryQuiz(fileHash: string, questions: QuizQuestion[]): voi
 
 export function getMemoryQuiz(fileHash: string): QuizQuestion[] | null {
   return books().get(fileHash)?.questions ?? null;
+}
+
+export function saveMemoryEnglishSummary(fileHash: string, summaryEn: string): void {
+  const current = entry(fileHash);
+  if (!current.summaryEn) {
+    current.summaryEn = summaryEn;
+  }
+}
+
+export function getMemoryEnglishSummary(fileHash: string): string | null {
+  return books().get(fileHash)?.summaryEn ?? null;
+}
+
+export function saveMemoryExtractedText(fileHash: string, extractedText: string): void {
+  const current = entry(fileHash);
+  if (!current.extractedText) {
+    current.extractedText = extractedText;
+  }
+}
+
+export function getMemoryExtractedText(fileHash: string): string | null {
+  return books().get(fileHash)?.extractedText ?? null;
+}
+
+function chunks(): Map<string, string> {
+  globalMemory.__pustakMemory ??= {};
+  globalMemory.__pustakMemory.chunks ??= new Map();
+  return globalMemory.__pustakMemory.chunks;
+}
+
+export function saveMemoryChunkSummary(chunkHash: string, summary: string): void {
+  if (!chunks().has(chunkHash)) {
+    chunks().set(chunkHash, summary);
+  }
+}
+
+export function getMemoryChunkSummary(chunkHash: string): string | null {
+  return chunks().get(chunkHash) ?? null;
+}
+
+export function resetMemoryCacheForTests(): void {
+  globalMemory.__pustakMemory = { books: new Map(), chunks: new Map() };
 }
