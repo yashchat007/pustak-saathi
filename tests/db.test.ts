@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { lookupBookCache } from "../lib/book-cache";
 import { getCachedBook, saveQuiz, saveSummary } from "../lib/cache";
-import { query, readDatabaseUrl, resetDbForTests, setDbClientForTests } from "../lib/db";
+import {
+  query,
+  readDatabaseUrl,
+  resetDbForTests,
+  setDbClientForTests,
+  setSchemaRetryMsForTests,
+} from "../lib/db";
 import { resetMemoryAudioForTests } from "../lib/audio-store";
 import { resetMemoryCacheForTests } from "../lib/memory-cache";
 import { loadMissedQuestions, resetProgressMemoryForTests, saveMissedQuestion } from "../lib/progress";
@@ -19,9 +25,10 @@ type BookRow = {
   summary_en: string | null;
   quiz_json: unknown;
   audio_parts: number;
+  extracted_text: string | null;
 };
 
-function createMockPg(options?: { failFirstSchema?: boolean }) {
+function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boolean }) {
   const calls: QueryCall[] = [];
   const books = new Map<string, BookRow>();
   const audio = new Map<string, Buffer>();
@@ -39,6 +46,9 @@ function createMockPg(options?: { failFirstSchema?: boolean }) {
         sql.startsWith("CREATE UNIQUE INDEX")
       ) {
         schemaCalls += 1;
+        if (options?.failAllSchema) {
+          throw new Error("schema unavailable");
+        }
         if (options?.failFirstSchema && schemaCalls === 1) {
           throw new Error("cannot insert multiple commands into a prepared statement");
         }
@@ -60,6 +70,7 @@ function createMockPg(options?: { failFirstSchema?: boolean }) {
           summary_en: null,
           quiz_json: null,
           audio_parts: 0,
+          extracted_text: null,
         };
         current.title = current.title ?? (typeof params[1] === "string" ? params[1] : current.title);
         if (typeof params[2] === "string" && !current.summary_hi) {
@@ -78,6 +89,7 @@ function createMockPg(options?: { failFirstSchema?: boolean }) {
           summary_en: null,
           quiz_json: null,
           audio_parts: 0,
+          extracted_text: null,
         };
         if (!current.quiz_json) {
           current.quiz_json = typeof params[1] === "string" ? JSON.parse(params[1]) : params[1];
@@ -95,9 +107,28 @@ function createMockPg(options?: { failFirstSchema?: boolean }) {
           summary_en: null,
           quiz_json: null,
           audio_parts: 0,
+          extracted_text: null,
         };
         if (typeof params[1] === "string" && !current.summary_en) {
           current.summary_en = params[1];
+        }
+        books.set(hash, current);
+        return { rows: [] };
+      }
+
+      if (sql.startsWith("INSERT INTO books_cache") && sql.includes("extracted_text")) {
+        const hash = String(params[0] ?? "");
+        const current = books.get(hash) ?? {
+          file_hash: hash,
+          title: null,
+          summary_hi: null,
+          summary_en: null,
+          quiz_json: null,
+          audio_parts: 0,
+          extracted_text: null,
+        };
+        if (typeof params[1] === "string" && !current.extracted_text) {
+          current.extracted_text = params[1];
         }
         books.set(hash, current);
         return { rows: [] };
@@ -220,6 +251,20 @@ describe("schema setup", () => {
       false,
     );
   });
+
+  it("retries schema setup after every statement fails", async () => {
+    const failing = createMockPg({ failAllSchema: true });
+    setDbClientForTests(failing.client);
+    setSchemaRetryMsForTests(0);
+
+    const first = await query("SELECT 1");
+    assert.equal(first, null);
+
+    const recovered = createMockPg();
+    setDbClientForTests(recovered.client);
+    const second = await query("SELECT 1");
+    assert.ok(second);
+  });
 });
 
 describe("database cache by file hash", () => {
@@ -334,6 +379,7 @@ describe("database cache by file hash", () => {
       summary_en: null,
       quiz_json: null,
       audio_parts: 2,
+      extracted_text: null,
     });
     setDbClientForTests(mock.client);
 

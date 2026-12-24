@@ -3,6 +3,7 @@ import type { QuizQuestion } from "./contracts";
 type MemoryBook = {
   summary?: string;
   summaryEn?: string;
+  extractedText?: string;
   questions?: QuizQuestion[];
 };
 
@@ -56,6 +57,17 @@ export function saveMemoryEnglishSummary(fileHash: string, summaryEn: string): v
 
 export function getMemoryEnglishSummary(fileHash: string): string | null {
   return books().get(fileHash)?.summaryEn ?? null;
+}
+
+export function saveMemoryExtractedText(fileHash: string, extractedText: string): void {
+  const current = entry(fileHash);
+  if (!current.extractedText) {
+    current.extractedText = extractedText;
+  }
+}
+
+export function getMemoryExtractedText(fileHash: string): string | null {
+  return books().get(fileHash)?.extractedText ?? null;
 }
 
 export function resetMemoryCacheForTests(): void {

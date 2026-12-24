@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TranscribeResponse } from "@/lib/contracts";
+import { micStartErrorMessage } from "@/lib/mic-errors";
 import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
 type MicButtonProps = {
@@ -38,6 +39,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const levelRef = useRef(0);
+  const stoppingRef = useRef(false);
 
   function stopMeter() {
     if (rafRef.current !== null) {
@@ -93,9 +95,10 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
 
   async function stopAndSend() {
     const recorder = recorderRef.current;
-    if (!recorder) {
+    if (!recorder || stoppingRef.current || recorder.state === "inactive") {
       return;
     }
+    stoppingRef.current = true;
     setRecording(false);
     stopMeter();
     setBusy(true);
@@ -104,7 +107,12 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
         const type = recorder.mimeType || pickMimeType().mimeType;
         resolve(new Blob(chunksRef.current, { type }));
       };
-      recorder.stop();
+      if (recorder.state !== "inactive") {
+        recorder.stop();
+      } else {
+        const type = recorder.mimeType || pickMimeType().mimeType;
+        resolve(new Blob(chunksRef.current, { type }));
+      }
     });
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
@@ -124,6 +132,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
     } catch (error) {
       onError(error instanceof Error ? error.message : "आवाज़ समझ नहीं आई। Could not transcribe.");
     } finally {
+      stoppingRef.current = false;
       setBusy(false);
     }
   }
@@ -163,9 +172,9 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
       timerRef.current = window.setTimeout(() => {
         void stopAndSend();
       }, 30_000);
-    } catch {
+    } catch (error) {
       stopMeter();
-      onError("माइक की अनुमति नहीं मिली। Microphone permission is needed for voice answers.");
+      onError(micStartErrorMessage(error));
     }
   }
 

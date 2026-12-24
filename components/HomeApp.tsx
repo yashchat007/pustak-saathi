@@ -18,7 +18,13 @@ import type {
   TtsResponse,
 } from "@/lib/contracts";
 import { sha256PrefixFromText } from "@/lib/hash";
-import { extractPdfText, SCANNED_PDF_TOO_BIG, scannedPdfFitsLimits } from "@/lib/pdf-client";
+import {
+  extractPdfText,
+  hashPdfFile,
+  PDF_READ_ERROR,
+  SCANNED_PDF_TOO_BIG,
+  scannedPdfFitsLimits,
+} from "@/lib/pdf-client";
 import { joinSummaries, MAX_BOOK_CHARS, planSummaryChunks } from "@/lib/text-utils";
 import { getAnonymousUserId } from "@/lib/user-id";
 
@@ -73,7 +79,12 @@ export function HomeApp() {
   const [englishSummary, setEnglishSummary] = useState("");
   const [showEnglish, setShowEnglish] = useState(false);
   const [translateStatus, setTranslateStatus] = useState<Status>({ kind: "idle", message: "" });
+  const [reviewTick, setReviewTick] = useState(0);
   const busy = status.kind === "working" || translateStatus.kind === "working";
+
+  const bumpReview = useCallback(() => {
+    setReviewTick((value) => value + 1);
+  }, []);
 
   const onProgressWarning = useCallback((message: string) => {
     setProgressWarning(message);
@@ -107,7 +118,50 @@ export function HomeApp() {
     setTranslateStatus({ kind: "idle", message: "" });
   }
 
-  async function readScannedPdf(file: File, pageCount: number): Promise<string> {
+  async function saveExtractedText(hash: string, text: string) {
+    try {
+      await fetch("/api/book-cache", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hash, extractedText: text }),
+      });
+    } catch {
+      // Extraction still works if the cache write fails.
+    }
+  }
+
+  async function loadCachedBook(hash: string): Promise<BookCacheResponse | null> {
+    try {
+      const cacheResponse = await fetch(`/api/book-cache?hash=${encodeURIComponent(hash)}`);
+      if (!cacheResponse.ok) {
+        return null;
+      }
+      return (await cacheResponse.json()) as BookCacheResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  function applyCachedBook(cached: BookCacheResponse, hash: string) {
+    if (cached.extractedText) {
+      setBookText(cached.extractedText);
+      setTextLength(cached.extractedText.length);
+    }
+    if (cached.summary) {
+      setSummary(cached.summary);
+    }
+    if (cached.summaryEn) {
+      setEnglishSummary(cached.summaryEn);
+    }
+    if (cached.questions) {
+      setQuestions(cached.questions);
+    }
+    if (cached.audioParts > 0) {
+      setAudio({ hash, parts: cached.audioParts, cached: true });
+    }
+  }
+
+  async function readScannedPdf(file: File, pageCount: number, hash: string): Promise<string> {
     const form = new FormData();
     form.append("file", file, file.name || "book.pdf");
     form.append("pageCount", String(pageCount));
@@ -116,13 +170,18 @@ export function HomeApp() {
       throw new Error(await readError(startResponse));
     }
     const started = (await startResponse.json()) as DocStartResponse;
+    if (started.text?.trim()) {
+      return started.text.trim();
+    }
     if (!started.job_id) {
       throw new Error("Could not start reading the scanned PDF.");
     }
 
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 2000));
-      const statusResponse = await fetch(`/api/doc/status?job_id=${encodeURIComponent(started.job_id)}`);
+      const statusResponse = await fetch(
+        `/api/doc/status?job_id=${encodeURIComponent(started.job_id)}&hash=${encodeURIComponent(hash)}`,
+      );
       const statusBody = (await statusResponse.json()) as DocStatusResponse & { error?: string };
       if (!statusResponse.ok) {
         throw new Error(statusBody.error ?? "Could not read the scanned PDF.");
@@ -130,7 +189,8 @@ export function HomeApp() {
       if (statusBody.text?.trim()) {
         return statusBody.text.trim();
       }
-      if (statusBody.status === "failed" || statusBody.status === "rejected") {
+      const jobStatus = statusBody.status.trim().toLowerCase();
+      if (jobStatus === "failed" || jobStatus === "rejected") {
         throw new Error(statusBody.error ?? "Could not read the scanned PDF.");
       }
     }
@@ -144,8 +204,43 @@ export function HomeApp() {
     setStatus({ kind: "working", message: "Reading the PDF in your browser..." });
 
     try {
-      const extracted = await extractPdfText(file);
-      setFileHash(extracted.fileHash);
+      const hashed = await hashPdfFile(file);
+      setFileHash(hashed.fileHash);
+
+      const cached = await loadCachedBook(hashed.fileHash);
+      if (cached?.summary) {
+        applyCachedBook(cached, hashed.fileHash);
+        if (!cached.extractedText) {
+          const extracted = await extractPdfText(file, hashed);
+          setPageCount(extracted.pageCount);
+          let bookTextValue = extracted.text;
+          if (!extracted.usable && scannedPdfFitsLimits(file, extracted.pageCount)) {
+            bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
+          }
+          if (bookTextValue) {
+            setBookText(bookTextValue);
+            setTextLength(bookTextValue.length);
+            await saveExtractedText(hashed.fileHash, bookTextValue);
+          }
+        }
+        setStatus({
+          kind: "ok",
+          message:
+            cached.questions && cached.audioParts > 0
+              ? "Saved summary, audio, and quiz are ready."
+              : "Saved summary is ready.",
+        });
+        return;
+      }
+
+      if (cached?.extractedText) {
+        setBookText(cached.extractedText);
+        setTextLength(cached.extractedText.length);
+        setStatus({ kind: "idle", message: "" });
+        return;
+      }
+
+      const extracted = await extractPdfText(file, hashed);
       setPageCount(extracted.pageCount);
       setTextLength(extracted.text.length);
 
@@ -156,7 +251,7 @@ export function HomeApp() {
           return;
         }
         setStatus({ kind: "working", message: "Reading the scanned PDF..." });
-        bookTextValue = await readScannedPdf(file, extracted.pageCount);
+        bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
         setTextLength(bookTextValue.length);
       }
 
@@ -169,12 +264,10 @@ export function HomeApp() {
       }
 
       setBookText(bookTextValue);
+      await saveExtractedText(hashed.fileHash, bookTextValue);
       setStatus({ kind: "idle", message: "" });
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "यह PDF पढ़ी नहीं जा सकी। Could not read this PDF. Please try another file.";
+      const message = error instanceof Error && error.message ? error.message : PDF_READ_ERROR;
       setStatus({ kind: "error", message });
     }
   }
@@ -323,9 +416,22 @@ export function HomeApp() {
         throw new Error("नमूना किताब खाली है। The sample book is empty.");
       }
       const hash = await sha256PrefixFromText(text);
-      setBookText(text);
       setFileHash(hash);
+      const cached = await loadCachedBook(hash);
+      if (cached?.summary) {
+        applyCachedBook({ ...cached, extractedText: cached.extractedText || text }, hash);
+        setStatus({
+          kind: "ok",
+          message:
+            cached.questions && cached.audioParts > 0
+              ? "Saved summary, audio, and quiz are ready."
+              : "Saved summary is ready.",
+        });
+        return;
+      }
+      setBookText(text);
       setTextLength(text.length);
+      await saveExtractedText(hash, text);
       await runSummary(text, hash, sample.title);
     } catch (error) {
       const message = error instanceof Error ? error.message : "नमूना किताब नहीं चल सकी। Could not start the sample book.";
@@ -454,7 +560,9 @@ export function HomeApp() {
 
         {progressWarning ? <p className="status">{progressWarning}</p> : null}
 
-        {showReview && userId ? <ReviewMissed userId={userId} onProgressWarning={onProgressWarning} /> : null}
+        {showReview && userId ? (
+          <ReviewMissed userId={userId} refreshKey={reviewTick} onProgressWarning={onProgressWarning} />
+        ) : null}
 
         {summary ? (
           <div className="stack">
@@ -489,6 +597,7 @@ export function HomeApp() {
             book={fileName}
             userId={userId}
             onProgressWarning={onProgressWarning}
+            onReviewChange={bumpReview}
           />
         ) : null}
 

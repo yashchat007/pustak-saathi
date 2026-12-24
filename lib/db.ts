@@ -55,15 +55,20 @@ const SCHEMA_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS missed_questions_user_book_question
    ON missed_questions (user_id, book, question)`,
   `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS summary_en TEXT`,
+  `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS extracted_text TEXT`,
 ];
 
 type Queryable = {
   query: (text: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }>;
 };
 
+const SCHEMA_RETRY_MS = 30_000;
+
 type GlobalDb = {
   pool?: Pool;
   schemaReady?: Promise<boolean>;
+  schemaRetryAt?: number;
+  schemaRetryMs?: number;
   unavailable?: boolean;
   testClient?: Queryable | null;
 };
@@ -133,6 +138,9 @@ async function ensureSchema(): Promise<boolean> {
   if (state.unavailable && !state.testClient) {
     return false;
   }
+  if (state.schemaRetryAt && Date.now() < state.schemaRetryAt) {
+    return false;
+  }
   const pool = getPool();
   if (!pool) {
     if (!state.testClient && !readDatabaseUrl() && !missingUrlLog.__pustakDbMissingUrlLogged) {
@@ -153,12 +161,12 @@ async function ensureSchema(): Promise<boolean> {
       }
     }
     if (created === 0) {
-      if (!state.testClient) {
-        state.unavailable = true;
-      }
       logDb("Schema setup failed for every statement");
+      state.schemaReady = undefined;
+      state.schemaRetryAt = Date.now() + (state.schemaRetryMs ?? SCHEMA_RETRY_MS);
       return false;
     }
+    state.schemaRetryAt = undefined;
     return true;
   })();
 
@@ -192,13 +200,20 @@ export function setDbClientForTests(client: Queryable | null): void {
   const state = dbState();
   state.testClient = client;
   state.schemaReady = undefined;
+  state.schemaRetryAt = undefined;
   state.unavailable = false;
+}
+
+export function setSchemaRetryMsForTests(ms: number | undefined): void {
+  dbState().schemaRetryMs = ms;
 }
 
 export function resetDbForTests(): void {
   const state = dbState();
   state.testClient = null;
   state.schemaReady = undefined;
+  state.schemaRetryAt = undefined;
+  state.schemaRetryMs = undefined;
   state.unavailable = false;
   state.pool = undefined;
 }

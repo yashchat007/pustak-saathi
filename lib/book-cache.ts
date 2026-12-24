@@ -1,7 +1,13 @@
 import { getMemoryAudioPartCount } from "./audio-store";
-import { getCachedBook } from "./cache";
+import { getCachedBook, saveExtractedText } from "./cache";
 import type { BookCacheResponse } from "./contracts";
-import { getMemoryEnglishSummary, getMemoryQuiz, getMemorySummary } from "./memory-cache";
+import {
+  getMemoryEnglishSummary,
+  getMemoryExtractedText,
+  getMemoryQuiz,
+  getMemorySummary,
+  saveMemoryExtractedText,
+} from "./memory-cache";
 import { parseQuizValue } from "./quiz";
 
 export async function lookupBookCache(fileHash: string): Promise<BookCacheResponse> {
@@ -13,11 +19,27 @@ export async function lookupBookCache(fileHash: string): Promise<BookCacheRespon
     (cached?.audio_parts && cached.audio_parts > 0 ? cached.audio_parts : null) ??
     getMemoryAudioPartCount(fileHash) ??
     0;
+  const extractedText = cached?.extracted_text?.trim() || getMemoryExtractedText(fileHash);
 
   return {
     summary: summary || null,
     summaryEn: summaryEn || null,
+    extractedText: extractedText || null,
     audioParts,
     questions,
   };
+}
+
+export async function lookupExtractedText(fileHash: string): Promise<string | null> {
+  const cached = await lookupBookCache(fileHash);
+  return cached.extractedText;
+}
+
+export async function rememberExtractedText(fileHash: string, extractedText: string): Promise<void> {
+  const text = extractedText.trim();
+  if (!fileHash || !text) {
+    return;
+  }
+  await saveExtractedText(fileHash, text);
+  saveMemoryExtractedText(fileHash, text);
 }

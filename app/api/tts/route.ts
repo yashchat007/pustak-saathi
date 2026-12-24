@@ -1,19 +1,30 @@
 import type { TtsResponse } from "@/lib/contracts";
 import { jsonError, readJsonBody } from "@/lib/http";
-import { consumePaidRouteQuota } from "@/lib/rate-limit";
+import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
-import { makeSummaryAudio } from "@/lib/tts";
+import { makeSummaryAudio, readCachedSummaryAudio } from "@/lib/tts";
 import { validateTtsRequest } from "@/lib/validate";
 
 export async function POST(request: Request): Promise<Response> {
-  const quota = await consumePaidRouteQuota(request, "tts");
-  if (!quota.ok) {
-    return jsonError(quota.error, quota.status);
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
   }
 
   const parsed = validateTtsRequest(await readJsonBody(request));
   if (!parsed.ok) {
     return jsonError(parsed.error, 400);
+  }
+
+  const cached = await readCachedSummaryAudio(parsed.value);
+  if (cached) {
+    const body: TtsResponse = cached;
+    return Response.json(body);
+  }
+
+  const quota = await consumePaidRouteQuota(request, "tts");
+  if (!quota.ok) {
+    return jsonError(quota.error, quota.status);
   }
 
   try {

@@ -1,13 +1,39 @@
 import type { DocStartResponse } from "./contracts";
+import { lookupExtractedText, rememberExtractedText } from "./book-cache";
 import { startDocumentParse, validateScannedPdfUpload } from "./doc-parse";
+import { sha256PrefixFromBytes } from "./hash";
 import { jsonError } from "./http";
-import { consumePaidRouteQuota } from "./rate-limit";
+import { consumePaidRouteQuota, requireSameAppRequest } from "./rate-limit";
 import { statusForSarvamError } from "./sarvam";
 
+type JobHashes = {
+  jobs?: Map<string, string>;
+};
+
+const globalJobs = globalThis as typeof globalThis & { __pustakDocJobs?: JobHashes };
+
+function jobHashes(): Map<string, string> {
+  globalJobs.__pustakDocJobs ??= {};
+  globalJobs.__pustakDocJobs.jobs ??= new Map();
+  return globalJobs.__pustakDocJobs.jobs;
+}
+
+export function rememberDocJobHash(jobId: string, fileHash: string): void {
+  jobHashes().set(jobId, fileHash);
+}
+
+export function fileHashForDocJob(jobId: string): string | null {
+  return jobHashes().get(jobId) ?? null;
+}
+
+export function resetDocJobsForTests(): void {
+  globalJobs.__pustakDocJobs = { jobs: new Map() };
+}
+
 export async function handleDocStart(request: Request): Promise<Response> {
-  const quota = await consumePaidRouteQuota(request, "doc");
-  if (!quota.ok) {
-    return jsonError(quota.error, quota.status);
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
   }
 
   let form: FormData;
@@ -36,16 +62,39 @@ export async function handleDocStart(request: Request): Promise<Response> {
     return jsonError(valid.error, 400);
   }
 
+  const fileHash = await sha256PrefixFromBytes(bytes);
+  const cachedText = await lookupExtractedText(fileHash);
+  if (cachedText) {
+    const body: DocStartResponse = { text: cachedText, cached: true };
+    return Response.json(body);
+  }
+
+  const quota = await consumePaidRouteQuota(request, "doc");
+  if (!quota.ok) {
+    return jsonError(quota.error, quota.status);
+  }
+
   try {
     const started = await startDocumentParse({
       bytes,
       filename: file.name || "book.pdf",
       mimeType: file.type || "application/pdf",
     });
+    if (started.job_id) {
+      rememberDocJobHash(started.job_id, fileHash);
+    }
     const body: DocStartResponse = started;
     return Response.json(body);
   } catch (error) {
     const mapped = statusForSarvamError(error);
     return jsonError(mapped.message, mapped.status);
   }
+}
+
+export async function rememberDocJobText(jobId: string, text: string, fileHash?: string): Promise<void> {
+  const hash = fileHash || fileHashForDocJob(jobId);
+  if (!hash) {
+    return;
+  }
+  await rememberExtractedText(hash, text);
 }

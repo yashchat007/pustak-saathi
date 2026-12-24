@@ -79,11 +79,19 @@ async function generateQuizQuestions(summary: string, title?: string): Promise<Q
   throw new Error("Sarvam returned quiz questions that could not be read.");
 }
 
-export async function makeQuizQuestions(request: QuizRequest): Promise<QuizResponse> {
+export async function readCachedQuiz(request: QuizRequest): Promise<QuizResponse | null> {
   const cachedBook = await getCachedBook(request.fileHash);
   const cachedQuestions = parseQuizValue(cachedBook?.quiz_json) ?? getMemoryQuiz(request.fileHash);
   if (cachedQuestions) {
     return { questions: cachedQuestions, cached: true };
+  }
+  return null;
+}
+
+export async function makeQuizQuestions(request: QuizRequest): Promise<QuizResponse> {
+  const cached = await readCachedQuiz(request);
+  if (cached) {
+    return cached;
   }
 
   const questions = await generateQuizQuestions(request.summary, request.title);

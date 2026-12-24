@@ -194,7 +194,7 @@ export async function checkDocumentParse(jobId: string): Promise<DocStatusRespon
     throw publicDocError(response.status, "Could not check the scanned PDF job.");
   }
 
-  const status = payload.status?.trim() || "pending";
+  const status = (payload.status?.trim() || "pending").toLowerCase();
   if (TERMINAL_FAIL.has(status)) {
     const documentError = payload.documents?.[0]?.error;
     const message =

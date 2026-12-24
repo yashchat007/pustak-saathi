@@ -33,8 +33,8 @@ export async function POST(request: Request): Promise<Response> {
   const question = typeof body.question === "string" ? body.question.trim() : "";
   const expected = typeof body.expected_answer === "string" ? body.expected_answer.trim() : "";
   const answer = typeof body.user_answer === "string" ? body.user_answer.trim() : "";
-  if (!userId || !book || !question || !expected || !answer) {
-    return jsonError("user_id, book, question, expected_answer, and user_answer are required.", 400);
+  if (!userId || !book || !question || !expected) {
+    return jsonError("user_id, book, question, and expected_answer are required.", 400);
   }
 
   return Response.json(

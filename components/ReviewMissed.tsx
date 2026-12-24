@@ -6,6 +6,7 @@ import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contract
 
 type ReviewMissedProps = {
   userId: string;
+  refreshKey: number;
   onProgressWarning: (message: string) => void;
 };
 
@@ -38,7 +39,7 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
+export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMissedProps) {
   const [items, setItems] = useState<MissedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, GradeVerdict>>({});
@@ -99,7 +100,7 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId, onProgressWarning]);
+  }, [userId, onProgressWarning, refreshKey]);
 
   async function onCheck(item: MissedQuestion) {
     const id = Number(item.id);

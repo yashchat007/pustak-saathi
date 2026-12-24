@@ -98,12 +98,22 @@ async function allow(bucket: string, limit: number, windowStart: Date, windowMs:
   return hitMemory(bucket, limit, windowMs);
 }
 
+export function requireSameAppRequest(
+  request: Request,
+): { ok: true } | { ok: false; error: string; status: number } {
+  if (!isSameAppRequest(request)) {
+    return { ok: false, error: "This request did not come from the app.", status: 403 };
+  }
+  return { ok: true };
+}
+
 export async function consumePaidRouteQuota(
   request: Request,
   kind: PaidRouteKind,
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
-  if (!isSameAppRequest(request)) {
-    return { ok: false, error: "This request did not come from the app.", status: 403 };
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return sameApp;
   }
 
   const rules = RULES[kind];

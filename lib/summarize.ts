@@ -9,7 +9,7 @@ const CHUNK_SYSTEM =
 const COMBINE_SYSTEM =
   "Combine these partial Hindi summaries into one short, clear Hindi summary in Devanagari. Keep the important points and remove repetition. Stay within about 2,000 to 2,500 characters.";
 
-export async function summarizeBookText(request: SummarizeRequest): Promise<SummarizeResponse> {
+export async function readCachedSummary(request: SummarizeRequest): Promise<SummarizeResponse | null> {
   if (request.final && request.fileHash) {
     const cached = await getCachedBook(request.fileHash);
     if (cached?.summary_hi) {
@@ -19,6 +19,14 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
     if (memorySummary) {
       return { summary: memorySummary, cached: true };
     }
+  }
+  return null;
+}
+
+export async function summarizeBookText(request: SummarizeRequest): Promise<SummarizeResponse> {
+  const cached = await readCachedSummary(request);
+  if (cached) {
+    return cached;
   }
 
   const summary = await createHindiChatCompletion({

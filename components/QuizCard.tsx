@@ -9,6 +9,7 @@ type QuizCardProps = {
   book: string;
   userId: string;
   onProgressWarning: (message: string) => void;
+  onReviewChange?: () => void;
 };
 
 function verdictLabel(verdict: GradeVerdict): string {
@@ -50,7 +51,7 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function QuizCard({ questions, book, userId, onProgressWarning }: QuizCardProps) {
+export function QuizCard({ questions, book, userId, onProgressWarning, onReviewChange }: QuizCardProps) {
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
   const [verdict, setVerdict] = useState<GradeVerdict | null>(null);
@@ -105,8 +106,10 @@ export function QuizCard({ questions, book, userId, onProgressWarning }: QuizCar
       if (!response.ok || data.stored === false) {
         onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
       }
+      onReviewChange?.();
     } catch {
       onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+      onReviewChange?.();
     }
   }
 
@@ -150,6 +153,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning }: QuizCar
     if (index >= questions.length - 1) {
       setDone(true);
       void saveProgress(score);
+      onReviewChange?.();
       return;
     }
     setIndex((value) => value + 1);

@@ -65,13 +65,21 @@ export async function translateChunkToEnglish(text: string): Promise<string> {
   return translated;
 }
 
-export async function translateSummaryToEnglish(request: TranslateRequest): Promise<TranslateResponse> {
+export async function readCachedEnglishSummary(request: TranslateRequest): Promise<TranslateResponse | null> {
   if (request.fileHash) {
     const cached = await getCachedBook(request.fileHash);
     const cachedEnglish = cached?.summary_en?.trim() || getMemoryEnglishSummary(request.fileHash);
     if (cachedEnglish) {
       return { translated_text: cachedEnglish, cached: true };
     }
+  }
+  return null;
+}
+
+export async function translateSummaryToEnglish(request: TranslateRequest): Promise<TranslateResponse> {
+  const cached = await readCachedEnglishSummary(request);
+  if (cached) {
+    return cached;
   }
 
   const pieces = splitForMayura(request.text);

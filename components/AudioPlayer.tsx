@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { nextAudioPart } from "@/lib/audio-parts";
 
 type AudioPlayerProps = {
   hash: string;
@@ -9,7 +10,31 @@ type AudioPlayerProps = {
 
 export function AudioPlayer({ hash, parts }: AudioPlayerProps) {
   const [part, setPart] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playWhenReadyRef = useRef(false);
   const src = `/api/audio?hash=${encodeURIComponent(hash)}&part=${part}`;
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !playWhenReadyRef.current) {
+      return;
+    }
+
+    const play = () => {
+      playWhenReadyRef.current = false;
+      void audio.play().catch(() => undefined);
+    };
+
+    if (audio.readyState >= 2) {
+      play();
+      return;
+    }
+
+    audio.addEventListener("loadeddata", play, { once: true });
+    return () => {
+      audio.removeEventListener("loadeddata", play);
+    };
+  }, [src]);
 
   return (
     <div className="player">
@@ -18,11 +43,14 @@ export function AudioPlayer({ hash, parts }: AudioPlayerProps) {
       </p>
       <audio
         key={src}
+        ref={audioRef}
         controls
         src={src}
         onEnded={() => {
-          if (part + 1 < parts) {
-            setPart(part + 1);
+          const next = nextAudioPart(part, parts);
+          if (next !== null) {
+            playWhenReadyRef.current = true;
+            setPart(next);
           }
         }}
       />
