@@ -7,6 +7,7 @@ import {
   isTextUsable,
   joinSummaries,
   planSummaryChunks,
+  splitForMayura,
   splitSentences,
 } from "../lib/text-utils";
 
@@ -49,9 +50,28 @@ describe("isTextUsable", () => {
 
   it("accepts a normal paragraph", () => {
     assert.equal(
-      isTextUsable("This PDF has enough readable letters to summarize into Hindi for a reader."),
+      isTextUsable(
+        "This PDF has enough readable letters to summarize into Hindi for a reader. The village library opened at dawn and the children arrived with their books. The librarian read a story about a kind boy who shared his meal with a friend. After the story the children sat together and talked about the books they wanted to borrow next.",
+      ),
       true,
     );
+  });
+
+  it("rejects short or mostly non-letter extracts", () => {
+    assert.equal(isTextUsable("A short readable sentence about a library."), false);
+    assert.equal(isTextUsable(`${"!@#$%^&*()_+-=[]{}".repeat(20)} library`), false);
+  });
+});
+
+describe("splitForMayura", () => {
+  it("splits a long summary at sentence ends under 1,000 characters", () => {
+    const sentence = `${"Hindi summary sentence. ".repeat(30)}`.trim();
+    const text = `${sentence} ${sentence} ${sentence}`;
+    const pieces = splitForMayura(text);
+    assert.ok(pieces.length >= 2);
+    for (const piece of pieces) {
+      assert.ok(piece.length <= 1_000);
+    }
   });
 });
 

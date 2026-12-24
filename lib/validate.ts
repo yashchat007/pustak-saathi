@@ -185,10 +185,24 @@ export function validateTranslateRequest(body: unknown): ValidationResult<Transl
   if (!text) {
     return { ok: false, error: "text is required." };
   }
-  if (text.length > 1_000) {
-    return { ok: false, error: "Mayura accepts at most 1,000 characters per call." };
+  if (text.length > 4_000) {
+    return { ok: false, error: "The summary is too long to translate." };
   }
-  return { ok: true, value: { text } };
+
+  let fileHash: string | undefined;
+  if (body.fileHash !== undefined) {
+    const rawHash = readString(body.fileHash);
+    if (!rawHash || !isFileHash(rawHash)) {
+      return { ok: false, error: "fileHash must be a 12-character hex string." };
+    }
+    fileHash = rawHash;
+  }
+
+  return { ok: true, value: { text, fileHash } };
+}
+
+export function isDocJobId(value: string): boolean {
+  return /^[A-Za-z0-9_-]{8,80}$/.test(value);
 }
 
 export function validateProgressSaveRequest(body: unknown): ValidationResult<ProgressSaveRequest> {

@@ -16,6 +16,7 @@ type BookRow = {
   file_hash: string;
   title: string | null;
   summary_hi: string | null;
+  summary_en: string | null;
   quiz_json: unknown;
   audio_parts: number;
 };
@@ -56,6 +57,7 @@ function createMockPg(options?: { failFirstSchema?: boolean }) {
           file_hash: hash,
           title: null,
           summary_hi: null,
+          summary_en: null,
           quiz_json: null,
           audio_parts: 0,
         };
@@ -73,11 +75,29 @@ function createMockPg(options?: { failFirstSchema?: boolean }) {
           file_hash: hash,
           title: null,
           summary_hi: null,
+          summary_en: null,
           quiz_json: null,
           audio_parts: 0,
         };
         if (!current.quiz_json) {
           current.quiz_json = typeof params[1] === "string" ? JSON.parse(params[1]) : params[1];
+        }
+        books.set(hash, current);
+        return { rows: [] };
+      }
+
+      if (sql.startsWith("INSERT INTO books_cache") && sql.includes("summary_en")) {
+        const hash = String(params[0] ?? "");
+        const current = books.get(hash) ?? {
+          file_hash: hash,
+          title: null,
+          summary_hi: null,
+          summary_en: null,
+          quiz_json: null,
+          audio_parts: 0,
+        };
+        if (typeof params[1] === "string" && !current.summary_en) {
+          current.summary_en = params[1];
         }
         books.set(hash, current);
         return { rows: [] };
@@ -311,6 +331,7 @@ describe("database cache by file hash", () => {
       file_hash: "dddddd123456",
       title: "sample",
       summary_hi: "सारांश",
+      summary_en: null,
       quiz_json: null,
       audio_parts: 2,
     });

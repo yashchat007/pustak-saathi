@@ -4,16 +4,27 @@ export type CachedBook = {
   file_hash: string;
   title: string | null;
   summary_hi: string | null;
+  summary_en: string | null;
   quiz_json: unknown;
   audio_parts: number;
 };
 
 export async function getCachedBook(fileHash: string): Promise<CachedBook | null> {
   const rows = await query<CachedBook>(
-    "SELECT file_hash, title, summary_hi, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
+    "SELECT file_hash, title, summary_hi, summary_en, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
     [fileHash],
   );
   return rows?.[0] ?? null;
+}
+
+export async function saveEnglishSummary(fileHash: string, summaryEn: string): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, summary_en)
+     VALUES ($1, $2)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET summary_en = COALESCE(books_cache.summary_en, EXCLUDED.summary_en)`,
+    [fileHash, summaryEn],
+  );
 }
 
 export async function saveSummary(options: {

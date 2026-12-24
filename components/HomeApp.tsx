@@ -11,7 +11,10 @@ import type {
   QuizQuestion,
   QuizResponse,
   SampleBook,
+  DocStartResponse,
+  DocStatusResponse,
   SummarizeResponse,
+  TranslateResponse,
   TtsResponse,
 } from "@/lib/contracts";
 import { sha256PrefixFromText } from "@/lib/hash";
@@ -67,7 +70,10 @@ export function HomeApp() {
   const [userId, setUserId] = useState("");
   const [progressWarning, setProgressWarning] = useState("");
   const [showReview, setShowReview] = useState(false);
-  const busy = status.kind === "working";
+  const [englishSummary, setEnglishSummary] = useState("");
+  const [showEnglish, setShowEnglish] = useState(false);
+  const [translateStatus, setTranslateStatus] = useState<Status>({ kind: "idle", message: "" });
+  const busy = status.kind === "working" || translateStatus.kind === "working";
 
   const onProgressWarning = useCallback((message: string) => {
     setProgressWarning(message);
@@ -96,6 +102,40 @@ export function HomeApp() {
     setPageCount(undefined);
     setFileHash(undefined);
     setShowReview(false);
+    setEnglishSummary("");
+    setShowEnglish(false);
+    setTranslateStatus({ kind: "idle", message: "" });
+  }
+
+  async function readScannedPdf(file: File, pageCount: number): Promise<string> {
+    const form = new FormData();
+    form.append("file", file, file.name || "book.pdf");
+    form.append("pageCount", String(pageCount));
+    const startResponse = await fetch("/api/doc", { method: "POST", body: form });
+    if (!startResponse.ok) {
+      throw new Error(await readError(startResponse));
+    }
+    const started = (await startResponse.json()) as DocStartResponse;
+    if (!started.job_id) {
+      throw new Error("Could not start reading the scanned PDF.");
+    }
+
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      const statusResponse = await fetch(`/api/doc/status?job_id=${encodeURIComponent(started.job_id)}`);
+      const statusBody = (await statusResponse.json()) as DocStatusResponse & { error?: string };
+      if (!statusResponse.ok) {
+        throw new Error(statusBody.error ?? "Could not read the scanned PDF.");
+      }
+      if (statusBody.text?.trim()) {
+        return statusBody.text.trim();
+      }
+      if (statusBody.status === "failed" || statusBody.status === "rejected") {
+        throw new Error(statusBody.error ?? "Could not read the scanned PDF.");
+      }
+    }
+
+    throw new Error("Reading the scanned PDF took too long. Please try a smaller file or a sample book.");
   }
 
   async function onFile(file: File) {
@@ -109,20 +149,18 @@ export function HomeApp() {
       setPageCount(extracted.pageCount);
       setTextLength(extracted.text.length);
 
+      let bookTextValue = extracted.text;
       if (!extracted.usable) {
         if (!scannedPdfFitsLimits(file, extracted.pageCount)) {
           setStatus({ kind: "error", message: SCANNED_PDF_TOO_BIG });
           return;
         }
-        setStatus({
-          kind: "error",
-          message:
-            "यह PDF स्कैन की हुई लगती है या उसमें पढ़ने लायक पाठ नहीं है। This PDF looks scanned or has no usable text. Please try a text PDF or a sample book.",
-        });
-        return;
+        setStatus({ kind: "working", message: "Reading the scanned PDF..." });
+        bookTextValue = await readScannedPdf(file, extracted.pageCount);
+        setTextLength(bookTextValue.length);
       }
 
-      if (extracted.text.length > MAX_BOOK_CHARS) {
+      if (bookTextValue.length > MAX_BOOK_CHARS) {
         setStatus({
           kind: "error",
           message: "यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.",
@@ -130,15 +168,22 @@ export function HomeApp() {
         return;
       }
 
-      setBookText(extracted.text);
+      setBookText(bookTextValue);
       setStatus({ kind: "idle", message: "" });
-    } catch {
-      setStatus({ kind: "error", message: "यह PDF पढ़ी नहीं जा सकी। Could not read this PDF. Please try another file." });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "यह PDF पढ़ी नहीं जा सकी। Could not read this PDF. Please try another file.";
+      setStatus({ kind: "error", message });
     }
   }
 
   async function runSummary(text: string, hash: string, title: string) {
     setSummary("");
+    setEnglishSummary("");
+    setShowEnglish(false);
+    setTranslateStatus({ kind: "idle", message: "" });
     setAudio(null);
     setQuestions(null);
     setChapterNote("");
@@ -150,6 +195,9 @@ export function HomeApp() {
         const cached = (await cacheResponse.json()) as BookCacheResponse;
         if (cached.summary) {
           setSummary(cached.summary);
+          if (cached.summaryEn) {
+            setEnglishSummary(cached.summaryEn);
+          }
           if (cached.questions) {
             setQuestions(cached.questions);
           }
@@ -215,6 +263,42 @@ export function HomeApp() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "सारांश नहीं लिखा जा सका। Could not write the summary.";
       setStatus({ kind: "error", message });
+    }
+  }
+
+  async function onShowEnglish() {
+    if (!summary || !fileHash) {
+      return;
+    }
+    if (showEnglish) {
+      setShowEnglish(false);
+      setTranslateStatus({ kind: "idle", message: "" });
+      return;
+    }
+    if (englishSummary) {
+      setShowEnglish(true);
+      setTranslateStatus({ kind: "idle", message: "" });
+      return;
+    }
+
+    setTranslateStatus({ kind: "working", message: "Translating the summary into English..." });
+    try {
+      const response = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: summary, fileHash }),
+      });
+      if (!response.ok) {
+        throw new Error(await readError(response));
+      }
+      const data = (await response.json()) as TranslateResponse;
+      setEnglishSummary(data.translated_text);
+      setShowEnglish(true);
+      setTranslateStatus({ kind: "idle", message: "" });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not translate the summary into English.";
+      setTranslateStatus({ kind: "error", message });
     }
   }
 
@@ -377,6 +461,22 @@ export function HomeApp() {
             <h2>Hindi summary</h2>
             {chapterNote ? <p className="meta">{chapterNote}</p> : null}
             <p className="summary">{summary}</p>
+            <div className="actions">
+              <button
+                className="button secondary"
+                type="button"
+                disabled={translateStatus.kind === "working"}
+                onClick={() => void onShowEnglish()}
+              >
+                {showEnglish ? "Hide English" : "Show in English"}
+              </button>
+            </div>
+            {translateStatus.message ? (
+              <p className={`status ${translateStatus.kind === "error" ? "error" : ""}`}>
+                {translateStatus.message}
+              </p>
+            ) : null}
+            {showEnglish && englishSummary ? <p className="summary">{englishSummary}</p> : null}
           </div>
         ) : null}
 

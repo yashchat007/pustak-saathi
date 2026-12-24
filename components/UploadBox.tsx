@@ -10,7 +10,7 @@ export function UploadBox({ disabled, fileName, onFile }: UploadBoxProps) {
   return (
     <label className="dropzone">
       <strong>Upload a PDF book</strong>
-      <span>The browser reads the text first. Only that text is sent for the Hindi summary.</span>
+      <span>The browser reads the text first. Scanned PDFs up to about 4 MB and 20 pages can be read with Document AI.</span>
       <input
         type="file"
         accept="application/pdf,.pdf"

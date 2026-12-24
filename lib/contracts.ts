@@ -122,16 +122,19 @@ export type GradeResponse = {
 
 export type BookCacheResponse = {
   summary: string | null;
+  summaryEn: string | null;
   audioParts: number;
   questions: QuizQuestion[] | null;
 };
 
 export type TranslateRequest = {
   text: string;
+  fileHash?: string;
 };
 
 export type TranslateResponse = {
   translated_text: string;
+  cached: boolean;
 };
 
 export type ProgressRecord = {

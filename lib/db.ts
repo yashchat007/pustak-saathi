@@ -54,6 +54,7 @@ const SCHEMA_STATEMENTS = [
      AND a.question = b.question`,
   `CREATE UNIQUE INDEX IF NOT EXISTS missed_questions_user_book_question
    ON missed_questions (user_id, book, question)`,
+  `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS summary_en TEXT`,
 ];
 
 type Queryable = {

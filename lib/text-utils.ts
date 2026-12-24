@@ -3,7 +3,8 @@ export const TTS_CHUNK_CHARS = 2_500;
 export const MAX_SUMMARIZE_CHARS = 24_000;
 export const MAX_TTS_CHARS = 4_000;
 export const MAX_BOOK_CHARS = 200_000;
-export const MIN_USEFUL_TEXT_CHARS = 40;
+export const MIN_USEFUL_TEXT_CHARS = 200;
+export const MAYURA_MAX_CHARS = 1_000;
 
 const SENTENCE_END = /(?<=[.!?।॥])\s+/;
 
@@ -91,12 +92,19 @@ export function isTextUsable(text: string): boolean {
   }
 
   const letters = compact.replace(/[^\p{L}\p{N}]+/gu, "");
-  if (letters.length < MIN_USEFUL_TEXT_CHARS / 2) {
+  if (letters.length < MIN_USEFUL_TEXT_CHARS) {
+    return false;
+  }
+  if (letters.length / compact.length < 0.5) {
     return false;
   }
 
   const replacementChars = (compact.match(/\uFFFD/g) ?? []).length;
   return replacementChars / compact.length < 0.05;
+}
+
+export function splitForMayura(text: string): string[] {
+  return chunkText(text, MAYURA_MAX_CHARS);
 }
 
 export function safeJsonParse<T>(raw: string): T | null {
