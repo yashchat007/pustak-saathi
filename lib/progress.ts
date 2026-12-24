@@ -90,7 +90,7 @@ export async function saveMissedQuestion(
     [input.user_id, input.book, input.question, input.expected_answer, input.user_answer],
   );
   if (rows?.[0]) {
-    return { item: rows[0], stored: true };
+    return { item: { ...rows[0], id: Number(rows[0].id) }, stored: true };
   }
 
   const store = memory();
@@ -119,7 +119,7 @@ export async function loadMissedQuestions(
     [userId],
   );
   if (rows) {
-    return { items: rows, stored: true };
+    return { items: rows.map((row) => ({ ...row, id: Number(row.id) })), stored: true };
   }
   return {
     items: memory().missed.filter((item) => item.user_id === userId),
@@ -139,7 +139,8 @@ export async function markMissedFixed(
     [id, userId],
   );
   if (rows) {
-    return { item: rows[0] ?? null, stored: true };
+    const row = rows[0];
+    return { item: row ? { ...row, id: Number(row.id) } : null, stored: true };
   }
 
   const item = memory().missed.find((entry) => entry.id === id && entry.user_id === userId) ?? null;

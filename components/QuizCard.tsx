@@ -21,6 +21,16 @@ function verdictLabel(verdict: GradeVerdict): string {
   return "गलत";
 }
 
+function verdictClass(verdict: GradeVerdict): string {
+  if (verdict === "correct") {
+    return "status ok";
+  }
+  if (verdict === "partly") {
+    return "status partly";
+  }
+  return "status error";
+}
+
 function scoreFor(verdict: GradeVerdict): number {
   if (verdict === "correct") {
     return 1;
@@ -188,7 +198,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning }: QuizCar
         />
       </div>
       {error ? <p className="status error">{error}</p> : null}
-      {verdict ? <p className="status ok">{verdictLabel(verdict)}</p> : null}
+      {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
       <div className="actions">
         {verdict ? (
           <button className="button" type="button" onClick={onNext}>

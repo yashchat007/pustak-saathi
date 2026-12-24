@@ -160,6 +160,11 @@ button {
   color: var(--ok);
 }
 
+.status.partly {
+  background: #f5ecd4;
+  color: #6b5317;
+}
+
 .player {
   display: flex;
   flex-direction: column;

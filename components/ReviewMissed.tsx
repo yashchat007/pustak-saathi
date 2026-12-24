@@ -1,13 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MicButton } from "@/components/MicButton";
-import type { GradeResponse, MissedQuestion } from "@/lib/contracts";
+import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
 
 type ReviewMissedProps = {
   userId: string;
   onProgressWarning: (message: string) => void;
 };
+
+function verdictLabel(verdict: GradeVerdict): string {
+  if (verdict === "correct") {
+    return "सही";
+  }
+  if (verdict === "partly") {
+    return "आंशिक रूप से सही";
+  }
+  return "गलत";
+}
+
+function verdictClass(verdict: GradeVerdict): string {
+  if (verdict === "correct") {
+    return "status ok";
+  }
+  if (verdict === "partly") {
+    return "status partly";
+  }
+  return "status error";
+}
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -21,10 +41,20 @@ async function readError(response: Response): Promise<string> {
 export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
   const [items, setItems] = useState<MissedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [notes, setNotes] = useState<Record<number, GradeVerdict>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const timer of timersRef.current) {
+        window.clearTimeout(timer);
+      }
+      timersRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +67,11 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
         }
         const data = (await response.json()) as { items: MissedQuestion[]; stored: boolean };
         if (!cancelled) {
-          setItems(data.items.filter((item) => !item.fixed));
+          setItems(
+            data.items
+              .filter((item) => !item.fixed)
+              .map((item) => ({ ...item, id: Number(item.id) })),
+          );
           if (!data.stored) {
             onProgressWarning("समीक्षा इस सत्र की याद से चल रही है। Review is using in-page memory because the database is unavailable.");
           }
@@ -59,11 +93,12 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
   }, [userId, onProgressWarning]);
 
   async function onCheck(item: MissedQuestion) {
-    const answer = answers[item.id]?.trim() ?? "";
+    const id = Number(item.id);
+    const answer = answers[id]?.trim() ?? "";
     if (!answer) {
       return;
     }
-    setBusyId(item.id);
+    setBusyId(id);
     setError("");
     try {
       const response = await fetch("/api/grade", {
@@ -83,19 +118,20 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
         const fixResponse = await fetch("/api/missed", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "fix", user_id: userId, id: item.id }),
+          body: JSON.stringify({ action: "fix", user_id: userId, id: Number(id) }),
         });
         const fixData = (await fixResponse.json()) as { stored?: boolean };
         if (!fixResponse.ok || fixData.stored === false) {
           onProgressWarning("सुधार इस पृष्ठ पर रखा गया। The fixed mark could not be saved to the database.");
         }
-        setItems((current) => current.filter((entry) => entry.id !== item.id));
-        setNotes((current) => ({ ...current, [item.id]: "सही" }));
+        setNotes((current) => ({ ...current, [id]: "correct" }));
+        const timer = window.setTimeout(() => {
+          setItems((current) => current.filter((entry) => Number(entry.id) !== id));
+          timersRef.current = timersRef.current.filter((entry) => entry !== timer);
+        }, 1500);
+        timersRef.current.push(timer);
       } else {
-        setNotes((current) => ({
-          ...current,
-          [item.id]: data.verdict === "partly" ? "आंशिक रूप से सही" : "गलत",
-        }));
+        setNotes((current) => ({ ...current, [id]: data.verdict }));
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not check the answer.");
@@ -110,36 +146,40 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
       {loading ? <p className="status">Loading missed questions...</p> : null}
       {error ? <p className="status error">{error}</p> : null}
       {!loading && items.length === 0 ? <p className="meta">No missed questions to review.</p> : null}
-      {items.map((item) => (
-        <div className="stack review-item" key={item.id}>
-          <p className="meta">{item.book}</p>
-          <p className="quiz-question">{item.question}</p>
-          <div className="answer-row">
-            <input
-              className="quiz-input"
-              value={answers[item.id] ?? ""}
-              disabled={busyId === item.id}
-              onChange={(event) =>
-                setAnswers((current) => ({ ...current, [item.id]: event.target.value }))
-              }
-            />
-            <MicButton
-              disabled={busyId === item.id}
-              onTranscript={(text) => setAnswers((current) => ({ ...current, [item.id]: text }))}
-              onError={setError}
-            />
+      {items.map((item) => {
+        const id = Number(item.id);
+        const verdict = notes[id];
+        return (
+          <div className="stack review-item" key={id}>
+            <p className="meta">{item.book}</p>
+            <p className="quiz-question">{item.question}</p>
+            <div className="answer-row">
+              <input
+                className="quiz-input"
+                value={answers[id] ?? ""}
+                disabled={busyId === id}
+                onChange={(event) =>
+                  setAnswers((current) => ({ ...current, [id]: event.target.value }))
+                }
+              />
+              <MicButton
+                disabled={busyId === id}
+                onTranscript={(text) => setAnswers((current) => ({ ...current, [id]: text }))}
+                onError={setError}
+              />
+            </div>
+            {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
+            <button
+              className="button"
+              type="button"
+              disabled={busyId === id || !(answers[id] ?? "").trim()}
+              onClick={() => void onCheck(item)}
+            >
+              Check
+            </button>
           </div>
-          {notes[item.id] ? <p className="status">{notes[item.id]}</p> : null}
-          <button
-            className="button"
-            type="button"
-            disabled={busyId === item.id || !(answers[item.id] ?? "").trim()}
-            onClick={() => void onCheck(item)}
-          >
-            Check
-          </button>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
