@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TranscribeResponse } from "@/lib/contracts";
-import { micLevelFromTimeDomain } from "@/lib/mic-level";
+import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
 type MicButtonProps = {
   disabled?: boolean;
@@ -37,6 +37,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
+  const levelRef = useRef(0);
 
   function stopMeter() {
     if (rafRef.current !== null) {
@@ -49,6 +50,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
     if (context) {
       void context.close();
     }
+    levelRef.current = 0;
     setLevel(0);
   }
 
@@ -69,7 +71,8 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
         return;
       }
       current.getByteTimeDomainData(samples);
-      setLevel(micLevelFromTimeDomain(samples));
+      levelRef.current = smoothMicLevel(levelRef.current, micLevelFromTimeDomain(samples));
+      setLevel(levelRef.current);
       rafRef.current = window.requestAnimationFrame(tick);
     };
 

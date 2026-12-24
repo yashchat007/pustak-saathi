@@ -45,8 +45,14 @@ const STOPWORDS = new Set([
 const IDEA_ALIASES: Record<string, string[]> = {
   शादी: ["शादी", "विवाह", "shaadi", "shadi", "marriage", "marry", "wife", "पत्नी"],
   विवाह: ["शादी", "विवाह", "shaadi", "shadi", "marriage", "marry"],
-  shaadi: ["शादी", "विवाह", "shaadi", "marriage"],
+  shaadi: ["शादी", "विवाह", "shaadi", "marriage", "पत्नी"],
+  shadi: ["शादी", "विवाह", "shaadi", "marriage", "पत्नी"],
 };
+
+function aliasHit(token: string, otherTokens: Set<string>): boolean {
+  const aliases = IDEA_ALIASES[token] ?? [];
+  return aliases.some((alias) => otherTokens.has(alias));
+}
 
 export function answerCapturesPartOfIdea(expected: string, answer: string): boolean {
   const expectedTokens = contentTokens(expected);
@@ -54,18 +60,41 @@ export function answerCapturesPartOfIdea(expected: string, answer: string): bool
   if (expectedTokens.length === 0 || answerTokens.length === 0) {
     return false;
   }
+
   const expectedSet = new Set(expectedTokens);
-  for (const token of answerTokens) {
-    if (expectedSet.has(token)) {
-      return true;
+  const answerSet = new Set(answerTokens);
+  const matched = new Set<string>();
+  let keyIdeaAlias = false;
+
+  for (const token of expectedTokens) {
+    if (answerSet.has(token)) {
+      matched.add(token);
+      continue;
     }
-    const aliases = IDEA_ALIASES[token] ?? [];
-    if (aliases.some((alias) => expectedSet.has(alias) || expectedTokens.some((item) => item.includes(alias)))) {
-      return true;
+    if (aliasHit(token, answerSet)) {
+      matched.add(token);
+      keyIdeaAlias = true;
     }
   }
-  const expectedText = normalizeGradeText(expected);
-  return answerTokens.some((token) => token.length >= 3 && expectedText.includes(token));
+
+  for (const token of answerTokens) {
+    if (aliasHit(token, expectedSet)) {
+      keyIdeaAlias = true;
+      for (const alias of IDEA_ALIASES[token] ?? []) {
+        if (expectedSet.has(alias)) {
+          matched.add(alias);
+        }
+      }
+    }
+  }
+
+  if (keyIdeaAlias) {
+    return true;
+  }
+  if (matched.size >= 2) {
+    return true;
+  }
+  return matched.size / expectedTokens.length >= 0.3;
 }
 
 export function parseGradeVerdict(value: unknown): GradeVerdict | null {

@@ -134,6 +134,7 @@ describe("gradeAnswer", () => {
     const expected = "एक अमीर कुंवारे पुरुष को पत्नी की आवश्यकता होती है";
     const answer = "कोई शादी होगी?";
     assert.equal(answerCapturesPartOfIdea(expected, answer), true);
+    assert.equal(answerCapturesPartOfIdea(expected, "koi shaadi hogi"), true);
 
     const result = await gradeAnswer({
       question: "एक सर्वमान्य सत्य क्या माना जाता है?",
@@ -145,5 +146,13 @@ describe("gradeAnswer", () => {
       "https://api.sarvam.ai/v2/systemone",
       "https://api.sarvam.ai/v1/chat/completions",
     ]);
+  });
+});
+
+describe("answerCapturesPartOfIdea", () => {
+  it("keeps unrelated answers wrong even if they share one common word", () => {
+    const expected = "अमीर कुंवारे आदमी को पत्नी चाहिए";
+    assert.equal(answerCapturesPartOfIdea(expected, "आदमी सूरज देखता है"), false);
+    assert.equal(answerCapturesPartOfIdea(expected, "सूरज पूरब से उगता है"), false);
   });
 });

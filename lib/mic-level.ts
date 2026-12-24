@@ -1,4 +1,6 @@
-export function micLevelFromTimeDomain(samples: ArrayLike<number>): number {
+export const MIC_NOISE_FLOOR = 0.01;
+
+export function rmsFromTimeDomain(samples: ArrayLike<number>): number {
   if (samples.length === 0) {
     return 0;
   }
@@ -9,6 +11,20 @@ export function micLevelFromTimeDomain(samples: ArrayLike<number>): number {
     sumSquares += centered * centered;
   }
 
-  const rms = Math.sqrt(sumSquares / samples.length);
-  return Math.max(0, Math.min(1, rms));
+  return Math.sqrt(sumSquares / samples.length);
+}
+
+export function scaleMicRms(rms: number): number {
+  if (rms < MIC_NOISE_FLOOR) {
+    return 0;
+  }
+  return Math.max(0, Math.min(1, Math.sqrt(rms) * 1.6));
+}
+
+export function micLevelFromTimeDomain(samples: ArrayLike<number>): number {
+  return scaleMicRms(rmsFromTimeDomain(samples));
+}
+
+export function smoothMicLevel(previous: number, next: number): number {
+  return previous * 0.7 + next * 0.3;
 }
