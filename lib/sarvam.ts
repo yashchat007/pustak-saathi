@@ -137,11 +137,12 @@ export async function gradeWithPrism(options: {
         grade: {
           type: "choice",
           instructions:
-            "Grade the student's answer against the expected answer. Use correct when the meaning matches, partly when some of the expected idea is present, and wrong when it does not match.",
+            "Grade the student's answer against the expected answer. Use correct when the main idea matches, in any language or Hinglish transliteration. Use partly when the answer gets some of the key idea right but is incomplete or vague, for example \"koi shaadi hogi\" for \"Mrs. Bennet hopes Mr. Bingley will marry one of her daughters\". Use wrong when the answer misses the idea or contradicts it.",
           criteria: {
-            correct: "The student answer matches the expected answer.",
-            partly: "The student answer is only partly right.",
-            wrong: "The student answer does not match the expected answer.",
+            correct: "The main idea matches, in any language or Hinglish transliteration.",
+            partly:
+              "The answer gets some of the key idea right but is incomplete or vague, for example \"koi shaadi hogi\" for \"Mrs. Bennet hopes Mr. Bingley will marry one of her daughters\".",
+            wrong: "The answer misses the idea or contradicts it.",
           },
         },
       },

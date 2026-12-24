@@ -22,12 +22,17 @@ function readApiKey(): string {
   return key;
 }
 
+export function normalizeAudioMime(mimeType: string): string {
+  return mimeType.split(";")[0]?.trim() || "application/octet-stream";
+}
+
 export function filenameForAudio(mimeType: string, originalName?: string): string {
   const name = originalName?.trim() ?? "";
   if (name === "answer.webm" || name === "answer.mp4") {
     return name;
   }
-  if (mimeType.includes("mp4") || mimeType.includes("m4a") || mimeType.includes("aac")) {
+  const mime = normalizeAudioMime(mimeType);
+  if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) {
     return "answer.mp4";
   }
   return "answer.webm";
@@ -44,7 +49,7 @@ export function validateAudioUpload(options: {
   if (options.size > MAX_AUDIO_BYTES) {
     return { ok: false, error: "रिकॉर्डिंग बहुत बड़ी है। Keep it under about 4 MB and 30 seconds." };
   }
-  const mime = options.mimeType.toLowerCase();
+  const mime = normalizeAudioMime(options.mimeType).toLowerCase();
   const name = options.filename.toLowerCase();
   const allowed =
     mime.includes("webm") ||
@@ -61,9 +66,10 @@ export function validateAudioUpload(options: {
 }
 
 export async function transcribeAnswer(input: TranscribeInput): Promise<string> {
+  const mimeType = normalizeAudioMime(input.mimeType);
   const check = validateAudioUpload({
     size: input.bytes.byteLength,
-    mimeType: input.mimeType,
+    mimeType,
     filename: input.filename,
   });
   if (!check.ok) {
@@ -71,10 +77,10 @@ export async function transcribeAnswer(input: TranscribeInput): Promise<string> 
   }
 
   const apiKey = readApiKey();
-  const filename = filenameForAudio(input.mimeType, input.filename);
+  const filename = filenameForAudio(mimeType, input.filename);
   const form = new FormData();
   const blob = new Blob([new Uint8Array(input.bytes)], {
-    type: input.mimeType || "application/octet-stream",
+    type: mimeType,
   });
   form.append("file", blob, filename);
   form.append("model", "saaras:v4");

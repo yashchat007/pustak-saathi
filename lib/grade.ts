@@ -3,7 +3,7 @@ import { createHindiChatCompletion, gradeWithPrism } from "./sarvam";
 import { safeJsonParse } from "./text-utils";
 
 const GRADE_SYSTEM =
-  'Grade the student answer. Return JSON only: {"verdict":"correct"} or {"verdict":"partly"} or {"verdict":"wrong"}. Use correct when the meaning matches the expected answer, partly when some of the expected idea is present, and wrong otherwise.';
+  'Grade the student answer. Return JSON only: {"verdict":"correct"} or {"verdict":"partly"} or {"verdict":"wrong"}. Use correct when the main idea matches, in any language or Hinglish transliteration. Use partly when the answer gets some of the key idea right but is incomplete or vague, for example "koi shaadi hogi" for "Mrs. Bennet hopes Mr. Bingley will marry one of her daughters". Use wrong when the answer misses the idea or contradicts it.';
 
 export function answersMatchExactly(expected: string, answer: string): boolean {
   return expected.trim() === answer.trim() && expected.trim().length > 0;

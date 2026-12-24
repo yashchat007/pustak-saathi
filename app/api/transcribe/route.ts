@@ -2,7 +2,7 @@ import type { TranscribeResponse } from "@/lib/contracts";
 import { jsonError } from "@/lib/http";
 import { consumePaidRouteQuota } from "@/lib/rate-limit";
 import { SarvamRequestError, statusForSarvamError } from "@/lib/sarvam";
-import { filenameForAudio, transcribeAnswer, validateAudioUpload } from "@/lib/stt";
+import { filenameForAudio, normalizeAudioMime, transcribeAnswer, validateAudioUpload } from "@/lib/stt";
 
 export async function POST(request: Request): Promise<Response> {
   const quota = await consumePaidRouteQuota(request, "transcribe");
@@ -22,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("ऑडियो फ़ाइल चाहिए। An audio file is required.", 400);
   }
 
-  const mimeType = file.type || "application/octet-stream";
+  const mimeType = normalizeAudioMime(file.type || "application/octet-stream");
   const filename = filenameForAudio(mimeType, file.name);
   const bytes = Buffer.from(await file.arrayBuffer());
   const valid = validateAudioUpload({ size: bytes.byteLength, mimeType, filename });

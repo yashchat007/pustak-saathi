@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { filenameForAudio, transcribeAnswer, validateAudioUpload } from "../lib/stt";
+import { filenameForAudio, normalizeAudioMime, transcribeAnswer, validateAudioUpload } from "../lib/stt";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.SARVAM_API_KEY;
@@ -59,5 +59,29 @@ describe("transcribeAnswer", () => {
     assert.equal(transcript, "राम");
     assert.equal(seenName, "answer.webm");
     assert.equal(seenModel, "saaras:v4");
+  });
+
+  it("strips codec parameters from the MIME type sent to Saaras", async () => {
+    process.env.SARVAM_API_KEY = "test-key";
+    let seenType = "";
+    globalThis.fetch = (async (_input, init) => {
+      const body = init?.body;
+      assert.ok(body instanceof FormData);
+      const file = body.get("file");
+      assert.ok(file instanceof File);
+      seenType = file.type;
+      return new Response(JSON.stringify({ transcript: "राम" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    await transcribeAnswer({
+      bytes: Buffer.from("fake-audio"),
+      filename: "answer.webm",
+      mimeType: "audio/webm;codecs=opus",
+    });
+    assert.equal(seenType, "audio/webm");
+    assert.equal(normalizeAudioMime("audio/webm;codecs=opus"), "audio/webm");
   });
 });
