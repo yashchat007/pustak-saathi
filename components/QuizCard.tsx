@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { MicButton } from "@/components/MicButton";
+import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
 
 type QuizCardProps = {
@@ -60,7 +60,9 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [micStop, setMicStop] = useState(0);
+  const [micRecording, setMicRecording] = useState(false);
   const verdictRef = useRef<GradeVerdict | null>(null);
+  const micRef = useRef<MicButtonHandle>(null);
 
   const current = questions[index];
 
@@ -120,20 +122,31 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
   }
 
   async function onCheck() {
-    if (!current || !answer.trim() || busy || verdict) {
+    if (!current || busy || verdict) {
       return;
     }
-    setMicStop((value) => value + 1);
     setBusy(true);
     setError("");
     try {
+      let gradedAnswer = answer.trim();
+      if (micRef.current?.isRecording() || micRecording) {
+        setMicStop((value) => value + 1);
+        const transcript = await micRef.current?.stop();
+        if (transcript?.trim()) {
+          gradedAnswer = transcript.trim();
+          setAnswer(transcript);
+        }
+      }
+      if (!gradedAnswer) {
+        return;
+      }
       const response = await fetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: current.question,
           expected: current.expected_answer,
-          answer: answer.trim(),
+          answer: gradedAnswer,
         }),
       });
       if (!response.ok) {
@@ -145,7 +158,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
       const nextScore = score + scoreFor(data.verdict);
       setScore(nextScore);
       if (data.verdict === "wrong") {
-        await saveMissed(current, answer.trim());
+        await saveMissed(current, gradedAnswer);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "उत्तर जाँचा नहीं जा सका। Could not check the answer.");
@@ -169,6 +182,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
     verdictRef.current = null;
     setVerdict(null);
     setError("");
+    setMicRecording(false);
   }
 
   if (questions.length === 0) {
@@ -205,8 +219,10 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
           onChange={(event) => setAnswer(event.target.value)}
         />
         <MicButton
+          ref={micRef}
           disabled={busy || Boolean(verdict)}
           stopSignal={micStop}
+          onRecordingChange={setMicRecording}
           onTranscript={(text) => {
             if (verdictRef.current) {
               return;
@@ -227,7 +243,12 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
             Next
           </button>
         ) : (
-          <button className="button" type="button" disabled={busy || !answer.trim()} onClick={onCheck}>
+          <button
+            className="button"
+            type="button"
+            disabled={busy || (!answer.trim() && !micRecording)}
+            onClick={() => void onCheck()}
+          >
             Check
           </button>
         )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MicButton } from "@/components/MicButton";
+import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
 import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "@/lib/review-copy";
 
@@ -47,9 +47,11 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [micStop, setMicStop] = useState(0);
+  const [micStops, setMicStops] = useState<Record<number, number>>({});
+  const [recordingIds, setRecordingIds] = useState<Record<number, boolean>>({});
   const notesRef = useRef<Record<number, GradeVerdict>>({});
   const timersRef = useRef<number[]>([]);
+  const micRefs = useRef<Record<number, MicButtonHandle | null>>({});
 
   useEffect(() => {
     return () => {
@@ -107,14 +109,24 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
 
   async function onCheck(item: MissedQuestion) {
     const id = Number(item.id);
-    const answer = answers[id]?.trim() ?? "";
-    if (!answer) {
+    if (busyId === id) {
       return;
     }
-    setMicStop((value) => value + 1);
     setBusyId(id);
     setError("");
     try {
+      let answer = answers[id]?.trim() ?? "";
+      if (micRefs.current[id]?.isRecording() || recordingIds[id]) {
+        setMicStops((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
+        const transcript = await micRefs.current[id]?.stop();
+        if (transcript?.trim()) {
+          answer = transcript.trim();
+          setAnswers((current) => ({ ...current, [id]: transcript }));
+        }
+      }
+      if (!answer) {
+        return;
+      }
       const response = await fetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -181,10 +193,16 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
                 }
               />
               <MicButton
+                ref={(handle) => {
+                  micRefs.current[id] = handle;
+                }}
                 disabled={busyId === id}
-                stopSignal={micStop}
+                stopSignal={micStops[id] ?? 0}
+                onRecordingChange={(recording) => {
+                  setRecordingIds((current) => ({ ...current, [id]: recording }));
+                }}
                 onTranscript={(text) => {
-                  if (notesRef.current[id]) {
+                  if (notesRef.current[id] === "correct") {
                     return;
                   }
                   setAnswers((current) => ({ ...current, [id]: text }));
@@ -200,7 +218,7 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
             <button
               className="button"
               type="button"
-              disabled={busyId === id || !(answers[id] ?? "").trim()}
+              disabled={busyId === id || (!(answers[id] ?? "").trim() && !recordingIds[id])}
               onClick={() => void onCheck(item)}
             >
               Check

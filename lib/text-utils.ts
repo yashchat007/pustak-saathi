@@ -109,20 +109,38 @@ export function canReuseExtractedText(
   storedLanguage: string | null | undefined,
   requestedLanguage?: string | null,
 ): boolean {
-  if (!storedLanguage || !requestedLanguage) {
+  if (!requestedLanguage) {
     return true;
   }
-  return storedLanguage === requestedLanguage;
+  return (storedLanguage || "hi-IN") === requestedLanguage;
 }
 
 export function splitForMayura(text: string): string[] {
   return chunkText(text, MAYURA_MAX_CHARS);
 }
 
+function stripJsonFences(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+}
+
 export function safeJsonParse<T>(raw: string): T | null {
+  const stripped = stripJsonFences(raw);
   try {
-    return JSON.parse(raw) as T;
+    return JSON.parse(stripped) as T;
   } catch {
+    const start = stripped.indexOf("{");
+    const end = stripped.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(stripped.slice(start, end + 1)) as T;
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 }
@@ -134,17 +152,130 @@ export function joinSummaries(summaries: string[]): string {
     .join("\n\n");
 }
 
-const HINDI_ORDINAL =
-  "पहला|पहली|पहले|दूसरा|दूसरी|दूसरे|तीसरा|तीसरी|तीसरे|चौथा|चौथी|पाँचवाँ|पाँचवां|पांचवां|पांचवाँ|छठा|छठी|सातवाँ|सातवां|आठवाँ|आठवां|नौवाँ|नौवां|दसवाँ|दसवां";
-const HINDI_NUMBER = "एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ|दस";
-const CHAPTER_HEADING = new RegExp(
-  `^(?:chapter\\s+(?:\\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\\b.*|part\\s+(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|[ivxlcdm]+)\\b.*|अध्याय\\s*(?:[०-९0-9]+|${HINDI_NUMBER})(?=\\s|$|[।॥]).*|(?:${HINDI_ORDINAL})\\s+अध्याय(?=\\s|$|[।॥]).*)$`,
-  "i",
-);
+const ENGLISH_NUMBER_WORDS = new Set([
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+]);
+const HINDI_ORDINALS = new Set([
+  "पहला",
+  "पहली",
+  "पहले",
+  "दूसरा",
+  "दूसरी",
+  "दूसरे",
+  "तीसरा",
+  "तीसरी",
+  "तीसरे",
+  "चौथा",
+  "चौथी",
+  "पाँचवाँ",
+  "पाँचवां",
+  "पांचवां",
+  "पांचवाँ",
+  "छठा",
+  "छठी",
+  "सातवाँ",
+  "सातवां",
+  "आठवाँ",
+  "आठवां",
+  "नौवाँ",
+  "नौवां",
+  "दसवाँ",
+  "दसवां",
+  "ग्यारहवाँ",
+  "ग्यारहवां",
+  "बारहवाँ",
+  "बारहवां",
+  "तेरहवाँ",
+  "तेरहवां",
+  "चौदहवाँ",
+  "चौदहवां",
+  "पंद्रहवाँ",
+  "पंद्रहवां",
+  "पन्द्रहवाँ",
+  "पन्द्रहवां",
+  "सोलहवाँ",
+  "सोलहवां",
+  "सत्रहवाँ",
+  "सत्रहवां",
+  "अठारहवाँ",
+  "अठारहवां",
+  "उन्नीसवाँ",
+  "उन्नीसवां",
+  "बीसवाँ",
+  "बीसवां",
+]);
+const HINDI_NUMBERS = new Set([
+  "एक",
+  "दो",
+  "तीन",
+  "चार",
+  "पाँच",
+  "पांच",
+  "छह",
+  "छः",
+  "सात",
+  "आठ",
+  "नौ",
+  "दस",
+  "ग्यारह",
+  "बारह",
+  "तेरह",
+  "चौदह",
+  "पंद्रह",
+  "पन्द्रह",
+  "सोलह",
+  "सत्रह",
+  "अठारह",
+  "उन्नीस",
+  "बीस",
+]);
+const ROMAN_NUMERAL = /^(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
 const NUMBERED_HEADING = /^(?:\d{1,2}|[०-९]{1,2})[.)]\s+\S.{0,70}$/;
 
 function headingCore(line: string): string {
   return line.trim().replace(/^[॥\s]+/, "").replace(/[॥\s]+$/, "").trim();
+}
+
+function firstHeadingToken(rest: string): string {
+  return rest.trim().split(/\s+/)[0]?.replace(/[.:]+$/g, "") ?? "";
+}
+
+function isEnglishChapterNumber(rest: string): boolean {
+  const token = firstHeadingToken(rest);
+  if (!token) {
+    return false;
+  }
+  if (/^\d+$/.test(token) || (token === token.toUpperCase() && ROMAN_NUMERAL.test(token))) {
+    return true;
+  }
+  return ENGLISH_NUMBER_WORDS.has(token.toLowerCase());
+}
+
+function isHindiChapterNumber(rest: string): boolean {
+  const token = firstHeadingToken(rest);
+  if (!token) {
+    return false;
+  }
+  return /^[०-९0-9]+$/.test(token) || HINDI_NUMBERS.has(token);
 }
 
 export function isChapterHeading(line: string): boolean {
@@ -152,7 +283,28 @@ export function isChapterHeading(line: string): boolean {
   if (!trimmed || trimmed.length > 90) {
     return false;
   }
-  return CHAPTER_HEADING.test(trimmed);
+
+  const chapter = trimmed.match(/^chapter\s+(.+)$/i);
+  if (chapter) {
+    return isEnglishChapterNumber(chapter[1] ?? "");
+  }
+
+  const part = trimmed.match(/^part\s+(.+)$/i);
+  if (part) {
+    return isEnglishChapterNumber(part[1] ?? "");
+  }
+
+  const hindiAfter = trimmed.match(/^अध्याय\s*[-–:.]?\s*(.+)$/);
+  if (hindiAfter) {
+    return isHindiChapterNumber(hindiAfter[1] ?? "");
+  }
+
+  const hindiBefore = trimmed.match(/^(\S+)\s+अध्याय(?:\s|$|[।॥].*)?$/);
+  if (hindiBefore) {
+    return HINDI_ORDINALS.has(hindiBefore[1] ?? "");
+  }
+
+  return false;
 }
 
 export function isNumberedHeadingLine(line: string): boolean {

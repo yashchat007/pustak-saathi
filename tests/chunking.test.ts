@@ -97,6 +97,17 @@ describe("chapter detection", () => {
     assert.equal(isChapterHeading("अध्याय दो"), true);
     assert.equal(isChapterHeading("॥ अध्याय १ ॥"), true);
     assert.equal(isChapterHeading("Part One"), true);
+    assert.equal(isChapterHeading("CHAPTER I."), true);
+    assert.equal(isChapterHeading("CHAPTER LXI."), true);
+    assert.equal(isChapterHeading("Chapter Eleven"), true);
+    assert.equal(isChapterHeading("अध्याय - १"), true);
+    assert.equal(isChapterHeading("अध्याय ग्यारह"), true);
+    assert.equal(isChapterHeading("ग्यारहवाँ अध्याय"), true);
+    assert.equal(isChapterHeading("ग्यारहवां अध्याय"), true);
+    assert.equal(isChapterHeading("chapter civil war broke out"), false);
+    assert.equal(isChapterHeading("Part did not"), false);
+    assert.equal(isChapterHeading("chapter mix"), false);
+    assert.equal(isChapterHeading("Chapter ill"), false);
     assert.equal(isChapterHeading("2. The Village Library"), false);
     assert.equal(isChapterHeading("1. Buy milk"), false);
     assert.equal(isChapterHeading("This is an ordinary sentence."), false);

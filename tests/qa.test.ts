@@ -35,4 +35,11 @@ describe("parseQaJson", () => {
     assert.equal(parsed?.found, true);
     assert.equal(parsed?.answer, "हामिद");
   });
+
+  it("reads a fenced or padded answer object", () => {
+    const parsed = parseQaJson('```json\n{"answer":"हामिद","quote":"हामिद प्रसन्न है","found":true}\n```');
+    assert.equal(parsed?.answer, "हामिद");
+    const padded = parseQaJson('Result: {"answer":"हामिद","quote":"","found":true} done');
+    assert.equal(padded?.found, true);
+  });
 });

@@ -534,7 +534,7 @@ export function HomeApp() {
     options?: { skipQuiz?: boolean; skipAudio?: boolean },
   ) {
     const quizPromise = options?.skipQuiz
-      ? null
+      ? Promise.resolve(null)
       : fetch("/api/quiz", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -545,9 +545,9 @@ export function HomeApp() {
           }),
         });
 
-    const ttsResponse = options?.skipAudio
-      ? null
-      : await fetch("/api/tts", {
+    const ttsPromise = options?.skipAudio
+      ? Promise.resolve(null)
+      : fetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -557,23 +557,47 @@ export function HomeApp() {
           }),
         });
 
+    const [quizSettled, ttsSettled] = await Promise.allSettled([quizPromise, ttsPromise]);
+
     let quizError = "";
-    if (quizPromise) {
-      try {
-        const quizResponse = await quizPromise;
-        if (quizResponse.ok) {
-          const quiz = (await quizResponse.json()) as QuizResponse;
-          setQuestions(quiz.questions);
-        } else {
-          quizError = await readError(quizResponse);
+    if (!options?.skipQuiz) {
+      if (quizSettled.status === "fulfilled" && quizSettled.value) {
+        try {
+          const quizResponse = quizSettled.value;
+          if (quizResponse.ok) {
+            const quiz = (await quizResponse.json()) as QuizResponse;
+            setQuestions(quiz.questions);
+          } else {
+            quizError = await readError(quizResponse);
+          }
+        } catch {
+          quizError = "क्विज़ नहीं खुल सकी। Could not load the quiz.";
         }
-      } catch {
+      } else {
         quizError = "क्विज़ नहीं खुल सकी। Could not load the quiz.";
       }
     }
 
-    if (ttsResponse && !ttsResponse.ok) {
-      const audioError = await readError(ttsResponse);
+    let audioError = "";
+    if (!options?.skipAudio) {
+      if (ttsSettled.status === "fulfilled" && ttsSettled.value) {
+        try {
+          const ttsResponse = ttsSettled.value;
+          if (!ttsResponse.ok) {
+            audioError = await readError(ttsResponse);
+          } else {
+            const tts = (await ttsResponse.json()) as TtsResponse;
+            setAudio(tts);
+          }
+        } catch {
+          audioError = "ऑडियो नहीं बन सका। Could not make the audio.";
+        }
+      } else {
+        audioError = "ऑडियो नहीं बन सका। Could not make the audio.";
+      }
+    }
+
+    if (audioError) {
       setStatus({
         kind: "ok",
         message: quizError
@@ -581,11 +605,6 @@ export function HomeApp() {
           : `सारांश तैयार है। Audio could not be made: ${audioError}`,
       });
       return;
-    }
-
-    if (ttsResponse) {
-      const tts = (await ttsResponse.json()) as TtsResponse;
-      setAudio(tts);
     }
 
     setStatus({

@@ -37,6 +37,14 @@ export async function saveChunkSummary(chunkHash: string, summary: string): Prom
   );
 }
 
+export async function invalidateDerivedBookCache(fileHash: string): Promise<void> {
+  await query(
+    "UPDATE books_cache SET summary_hi=NULL, summary_en=NULL, quiz_json=NULL, audio_parts=0 WHERE file_hash=$1",
+    [fileHash],
+  );
+  await query("DELETE FROM audio_parts WHERE file_hash=$1", [fileHash]);
+}
+
 export async function saveExtractedText(
   fileHash: string,
   extractedText: string,

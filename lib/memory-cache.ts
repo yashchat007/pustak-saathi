@@ -61,6 +61,16 @@ export function getMemoryEnglishSummary(fileHash: string): string | null {
   return books().get(fileHash)?.summaryEn ?? null;
 }
 
+export function clearMemoryDerivedBookCache(fileHash: string): void {
+  const current = books().get(fileHash);
+  if (!current) {
+    return;
+  }
+  delete current.summary;
+  delete current.summaryEn;
+  delete current.questions;
+}
+
 export function saveMemoryExtractedText(
   fileHash: string,
   extractedText: string,

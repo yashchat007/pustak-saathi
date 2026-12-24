@@ -27,6 +27,12 @@ describe("parseQuizJson", () => {
     assert.equal(parseQuizJson("{not json"), null);
   });
 
+  it("reads quiz JSON wrapped in fences or extra text", () => {
+    const raw = JSON.stringify({ questions: validQuestions });
+    assert.equal(parseQuizJson("```json\n" + raw + "\n```")?.length, 5);
+    assert.equal(parseQuizJson("Here is the quiz:\n" + raw + "\nThanks")?.length, 5);
+  });
+
   it("rejects English-only questions", () => {
     const english = validQuestions.map((item) => ({
       question: "What is the topic?",

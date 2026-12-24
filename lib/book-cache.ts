@@ -1,7 +1,8 @@
-import { getMemoryAudioPartCount } from "./audio-store";
-import { getCachedBook, saveExtractedText } from "./cache";
+import { clearMemoryAudio, getMemoryAudioPartCount } from "./audio-store";
+import { getCachedBook, invalidateDerivedBookCache, saveExtractedText } from "./cache";
 import type { BookCacheResponse } from "./contracts";
 import {
+  clearMemoryDerivedBookCache,
   getMemoryEnglishSummary,
   getMemoryExtractedLanguage,
   getMemoryExtractedText,
@@ -48,6 +49,10 @@ export async function lookupExtractedText(
   return cached.extractedText;
 }
 
+function storedLanguageOrHindi(language: string | null | undefined): string {
+  return language?.trim() || "hi-IN";
+}
+
 export async function rememberExtractedText(
   fileHash: string,
   extractedText: string,
@@ -57,6 +62,19 @@ export async function rememberExtractedText(
   if (!fileHash || !text) {
     return;
   }
+
+  const cached = await lookupBookCache(fileHash);
+  const storedText = cached.extractedText?.trim() || "";
+  const nextText = normalizePageMarkers(text);
+  const textChanged = Boolean(storedText) && storedText !== nextText;
+  const languageChanged =
+    Boolean(language) && Boolean(storedText) && storedLanguageOrHindi(cached.extractedLanguage) !== language;
+  if (textChanged || languageChanged) {
+    await invalidateDerivedBookCache(fileHash);
+    clearMemoryDerivedBookCache(fileHash);
+    clearMemoryAudio(fileHash);
+  }
+
   await saveExtractedText(fileHash, text, language);
   saveMemoryExtractedText(fileHash, text, language);
 }

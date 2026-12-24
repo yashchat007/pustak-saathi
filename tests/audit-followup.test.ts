@@ -58,7 +58,9 @@ describe("short text PDFs", () => {
 
 describe("scanned text language cache", () => {
   it("reuses saved text when the language is missing or unchanged", async () => {
-    assert.equal(canReuseExtractedText(null, "en-IN"), true);
+    assert.equal(canReuseExtractedText(null, "en-IN"), false);
+    assert.equal(canReuseExtractedText(null, "hi-IN"), true);
+    assert.equal(canReuseExtractedText(null), true);
     assert.equal(canReuseExtractedText("hi-IN", "hi-IN"), true);
     assert.equal(canReuseExtractedText("hi-IN", "en-IN"), false);
   });

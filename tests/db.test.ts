@@ -147,6 +147,28 @@ function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boo
         return { rows: [] };
       }
 
+      if (sql.startsWith("UPDATE books_cache") && sql.includes("summary_hi=NULL")) {
+        const hash = String(params[0] ?? "");
+        const current = books.get(hash);
+        if (current) {
+          current.summary_hi = null;
+          current.summary_en = null;
+          current.quiz_json = null;
+          current.audio_parts = 0;
+        }
+        return { rows: [] };
+      }
+
+      if (sql.startsWith("DELETE FROM audio_parts")) {
+        const hash = String(params[0] ?? "");
+        for (const key of [...audio.keys()]) {
+          if (key.startsWith(`${hash}:`)) {
+            audio.delete(key);
+          }
+        }
+        return { rows: [] };
+      }
+
       if (sql.startsWith("UPDATE books_cache") && sql.includes("audio_parts")) {
         const hash = String(params[0] ?? "");
         const current = books.get(hash);
