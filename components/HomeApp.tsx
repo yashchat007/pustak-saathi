@@ -2,10 +2,17 @@
 
 import { useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { QuizCard } from "@/components/QuizCard";
 import { UploadBox } from "@/components/UploadBox";
-import type { SummarizeResponse, TtsResponse } from "@/lib/contracts";
+import type {
+  BookCacheResponse,
+  QuizQuestion,
+  QuizResponse,
+  SummarizeResponse,
+  TtsResponse,
+} from "@/lib/contracts";
 import { extractPdfText, SCANNED_PDF_TOO_BIG, scannedPdfFitsLimits } from "@/lib/pdf-client";
-import { chunkText, joinSummaries, MAX_BOOK_CHARS, SUMMARY_CHUNK_CHARS } from "@/lib/text-utils";
+import { joinSummaries, MAX_BOOK_CHARS, planSummaryChunks } from "@/lib/text-utils";
 
 type Status = {
   kind: "idle" | "working" | "ok" | "error";
@@ -48,12 +55,16 @@ export function HomeApp() {
   const [bookText, setBookText] = useState("");
   const [summary, setSummary] = useState("");
   const [audio, setAudio] = useState<TtsResponse | null>(null);
+  const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
+  const [chapterNote, setChapterNote] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle", message: "" });
   const busy = status.kind === "working";
 
   async function onFile(file: File) {
     setSummary("");
     setAudio(null);
+    setQuestions(null);
+    setChapterNote("");
     setBookText("");
     setTextLength(undefined);
     setPageCount(undefined);
@@ -102,10 +113,43 @@ export function HomeApp() {
 
     setSummary("");
     setAudio(null);
-    setStatus({ kind: "working", message: "Writing the Hindi summary..." });
+    setQuestions(null);
+    setChapterNote("");
+    setStatus({ kind: "working", message: "Checking for a saved summary..." });
 
     try {
-      const chunks = chunkText(bookText, SUMMARY_CHUNK_CHARS);
+      const cacheResponse = await fetch(`/api/book-cache?hash=${encodeURIComponent(fileHash)}`);
+      if (cacheResponse.ok) {
+        const cached = (await cacheResponse.json()) as BookCacheResponse;
+        if (cached.summary) {
+          setSummary(cached.summary);
+          if (cached.questions) {
+            setQuestions(cached.questions);
+          }
+          if (cached.audioParts > 0) {
+            setAudio({ hash: fileHash, parts: cached.audioParts, cached: true });
+          }
+
+          if (cached.questions && cached.audioParts > 0) {
+            setStatus({ kind: "ok", message: "Saved summary, audio, and quiz are ready." });
+            return;
+          }
+
+          setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
+          await finishSummary(cached.summary, fileHash, fileName, {
+            skipQuiz: Boolean(cached.questions),
+            skipAudio: cached.audioParts > 0,
+          });
+          return;
+        }
+      }
+
+      setStatus({ kind: "working", message: "Writing the Hindi summary..." });
+      const plan = planSummaryChunks(bookText);
+      if (plan.longChapter) {
+        setChapterNote("This chapter is long, so it was summarized in parts.");
+      }
+      const chunks = plan.chunks;
       const partials: string[] = [];
 
       for (const [index, chunk] of chunks.entries()) {
@@ -139,33 +183,81 @@ export function HomeApp() {
       }
 
       setSummary(finalSummary);
-      setStatus({ kind: "working", message: "Making the Hindi audio..." });
-
-      const ttsResponse = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: finalSummary,
-          fileHash,
-          title: fileName,
-        }),
-      });
-
-      if (!ttsResponse.ok) {
-        setStatus({
-          kind: "ok",
-          message: `Summary is ready. Audio could not be made: ${await readError(ttsResponse)}`,
-        });
-        return;
-      }
-
-      const tts = (await ttsResponse.json()) as TtsResponse;
-      setAudio(tts);
-      setStatus({ kind: "ok", message: "Summary and audio are ready." });
+      setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
+      await finishSummary(finalSummary, fileHash, fileName);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not write the summary.";
       setStatus({ kind: "error", message });
     }
+  }
+
+  async function finishSummary(
+    finalSummary: string,
+    hash: string,
+    title: string,
+    options?: { skipQuiz?: boolean; skipAudio?: boolean },
+  ) {
+    const quizPromise = options?.skipQuiz
+      ? null
+      : fetch("/api/quiz", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileHash: hash,
+            title,
+            summary: finalSummary,
+          }),
+        });
+
+    const ttsResponse = options?.skipAudio
+      ? null
+      : await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: finalSummary,
+            fileHash: hash,
+            title,
+          }),
+        });
+
+    let quizError = "";
+    if (quizPromise) {
+      try {
+        const quizResponse = await quizPromise;
+        if (quizResponse.ok) {
+          const quiz = (await quizResponse.json()) as QuizResponse;
+          setQuestions(quiz.questions);
+        } else {
+          quizError = await readError(quizResponse);
+        }
+      } catch {
+        quizError = "Could not load the quiz.";
+      }
+    }
+
+    if (ttsResponse && !ttsResponse.ok) {
+      const audioError = await readError(ttsResponse);
+      setStatus({
+        kind: "ok",
+        message: quizError
+          ? `Summary is ready. Audio could not be made: ${audioError} Quiz could not be made: ${quizError}`
+          : `Summary is ready. Audio could not be made: ${audioError}`,
+      });
+      return;
+    }
+
+    if (ttsResponse) {
+      const tts = (await ttsResponse.json()) as TtsResponse;
+      setAudio(tts);
+    }
+
+    setStatus({
+      kind: "ok",
+      message: quizError
+        ? `Summary and audio are ready. Quiz could not be made: ${quizError}`
+        : "Summary, audio, and quiz are ready.",
+    });
   }
 
   return (
@@ -174,8 +266,8 @@ export function HomeApp() {
         <p className="eyebrow">Read more books</p>
         <h1>Pustak Saathi</h1>
         <p className="lede">
-          Upload a PDF, get a short Hindi summary, and listen to it. Quiz, voice answers, and review
-          come next.
+          Upload a PDF, get a short Hindi summary, listen to it, and try a short quiz. Voice answers
+          and review come next.
         </p>
       </header>
 
@@ -204,11 +296,14 @@ export function HomeApp() {
         {summary ? (
           <div className="stack">
             <h2>Hindi summary</h2>
+            {chapterNote ? <p className="meta">{chapterNote}</p> : null}
             <p className="summary">{summary}</p>
           </div>
         ) : null}
 
         {audio ? <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} /> : null}
+
+        {questions ? <QuizCard key={fileHash ?? "quiz"} questions={questions} /> : null}
       </section>
 
       <p className="footer-note">

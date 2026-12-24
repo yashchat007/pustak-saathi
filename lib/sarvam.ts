@@ -1,6 +1,7 @@
 import { SarvamAIClient, SarvamAIError } from "sarvamai";
 
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions";
+const SARVAM_PRISM_URL = "https://api.sarvam.ai/v2/systemone";
 
 export class SarvamConfigError extends Error {
   constructor(message: string) {
@@ -61,6 +62,8 @@ export async function createHindiChatCompletion(options: {
   system: string;
   user: string;
   maxTokens?: number;
+  jsonObject?: boolean;
+  errorMessage?: string;
 }): Promise<string> {
   const apiKey = readApiKey();
 
@@ -73,6 +76,7 @@ export async function createHindiChatCompletion(options: {
     body: JSON.stringify({
       model: "sarvam-105b",
       reasoning_effort: null,
+      ...(options.jsonObject ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: options.system },
         { role: "user", content: options.user },
@@ -89,7 +93,10 @@ export async function createHindiChatCompletion(options: {
   }
 
   if (!response.ok) {
-    throw publicSarvamError(response.status, "Could not write the Hindi summary.");
+    throw publicSarvamError(
+      response.status,
+      options.errorMessage ?? "Could not write the Hindi summary.",
+    );
   }
 
   const content = payload?.choices?.[0]?.message?.content?.trim() ?? "";
@@ -97,6 +104,66 @@ export async function createHindiChatCompletion(options: {
     throw new SarvamRequestError("Sarvam returned an empty summary.", 502);
   }
   return content;
+}
+
+type PrismResponse = {
+  answers?: {
+    grade?: {
+      choice?: string;
+    };
+  };
+};
+
+export async function gradeWithPrism(options: {
+  question: string;
+  expected: string;
+  answer: string;
+}): Promise<string> {
+  const apiKey = readApiKey();
+  const response = await fetch(SARVAM_PRISM_URL, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "sarvam-prism",
+      state: {
+        question: options.question,
+        expected_answer: options.expected,
+        student_answer: options.answer,
+      },
+      questions: {
+        grade: {
+          type: "choice",
+          instructions:
+            "Grade the student's answer against the expected answer. Use correct when the meaning matches, partly when some of the expected idea is present, and wrong when it does not match.",
+          criteria: {
+            correct: "The student answer matches the expected answer.",
+            partly: "The student answer is only partly right.",
+            wrong: "The student answer does not match the expected answer.",
+          },
+        },
+      },
+    }),
+  });
+
+  let payload: PrismResponse | null = null;
+  try {
+    payload = (await response.json()) as PrismResponse;
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    throw publicSarvamError(response.status, "Could not grade the answer.");
+  }
+
+  const choice = payload?.answers?.grade?.choice?.trim() ?? "";
+  if (!choice) {
+    throw new SarvamRequestError("Sarvam Prism returned an empty grade.", 502);
+  }
+  return choice;
 }
 
 export async function synthesizeHindiMp3(text: string): Promise<Buffer> {

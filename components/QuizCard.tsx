@@ -1,0 +1,140 @@
+"use client";
+
+import { useState } from "react";
+import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
+
+type QuizCardProps = {
+  questions: QuizQuestion[];
+};
+
+function verdictLabel(verdict: GradeVerdict): string {
+  if (verdict === "correct") {
+    return "सही";
+  }
+  if (verdict === "partly") {
+    return "आंशिक रूप से सही";
+  }
+  return "गलत";
+}
+
+function scoreFor(verdict: GradeVerdict): number {
+  if (verdict === "correct") {
+    return 1;
+  }
+  if (verdict === "partly") {
+    return 0.5;
+  }
+  return 0;
+}
+
+async function readError(response: Response): Promise<string> {
+  try {
+    const data = (await response.json()) as { error?: string };
+    return data.error ?? "Something went wrong.";
+  } catch {
+    return "Something went wrong.";
+  }
+}
+
+export function QuizCard({ questions }: QuizCardProps) {
+  const [index, setIndex] = useState(0);
+  const [answer, setAnswer] = useState("");
+  const [verdict, setVerdict] = useState<GradeVerdict | null>(null);
+  const [score, setScore] = useState(0);
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const current = questions[index];
+
+  async function onCheck() {
+    if (!current || !answer.trim() || busy || verdict) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: current.question,
+          expected: current.expected_answer,
+          answer: answer.trim(),
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(await readError(response));
+      }
+      const data = (await response.json()) as GradeResponse;
+      setVerdict(data.verdict);
+      setScore((value) => value + scoreFor(data.verdict));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not check the answer.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onNext() {
+    if (!verdict) {
+      return;
+    }
+    if (index >= questions.length - 1) {
+      setDone(true);
+      return;
+    }
+    setIndex((value) => value + 1);
+    setAnswer("");
+    setVerdict(null);
+    setError("");
+  }
+
+  if (questions.length === 0) {
+    return null;
+  }
+
+  if (done) {
+    return (
+      <div className="quiz stack">
+        <h2>Quiz</h2>
+        <p className="quiz-score">
+          Score: {score} / {questions.length}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="quiz stack">
+      <h2>Quiz</h2>
+      <p className="meta">
+        Question {index + 1} of {questions.length}
+      </p>
+      <p className="quiz-question">{current?.question}</p>
+      <label className="quiz-label" htmlFor="quiz-answer">
+        आपका उत्तर
+      </label>
+      <input
+        id="quiz-answer"
+        className="quiz-input"
+        value={answer}
+        disabled={busy || Boolean(verdict)}
+        onChange={(event) => setAnswer(event.target.value)}
+      />
+      {error ? <p className="status error">{error}</p> : null}
+      {verdict ? <p className="status ok">{verdictLabel(verdict)}</p> : null}
+      <div className="actions">
+        {verdict ? (
+          <button className="button" type="button" onClick={onNext}>
+            Next
+          </button>
+        ) : (
+          <button className="button" type="button" disabled={busy || !answer.trim()} onClick={onCheck}>
+            Check
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

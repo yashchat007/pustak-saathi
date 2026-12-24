@@ -4,12 +4,13 @@ export type CachedBook = {
   file_hash: string;
   title: string | null;
   summary_hi: string | null;
+  quiz_json: unknown;
   audio_parts: number;
 };
 
 export async function getCachedBook(fileHash: string): Promise<CachedBook | null> {
   const rows = await query<CachedBook>(
-    "SELECT file_hash, title, summary_hi, audio_parts FROM books_cache WHERE file_hash = $1",
+    "SELECT file_hash, title, summary_hi, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
     [fileHash],
   );
   return rows?.[0] ?? null;
@@ -91,4 +92,14 @@ export async function getCachedAudioPartCount(fileHash: string): Promise<number 
     return null;
   }
   return book.audio_parts;
+}
+
+export async function saveQuiz(fileHash: string, questions: unknown): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, quiz_json)
+     VALUES ($1, $2::jsonb)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET quiz_json = COALESCE(books_cache.quiz_json, EXCLUDED.quiz_json)`,
+    [fileHash, JSON.stringify(questions)],
+  );
 }

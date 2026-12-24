@@ -52,6 +52,7 @@ export type QuizQuestion = {
 export type QuizRequest = {
   summary: string;
   fileHash: string;
+  title?: string;
 };
 
 export type QuizResponse = {
@@ -67,14 +68,18 @@ export type GradeVerdict = "correct" | "partly" | "wrong";
 
 export type GradeRequest = {
   question: string;
-  expected_answer: string;
-  student_answer: string;
+  expected: string;
+  answer: string;
 };
 
 export type GradeResponse = {
   verdict: GradeVerdict;
-  confidence: number;
-  source: "prism" | "sarvam-105b";
+};
+
+export type BookCacheResponse = {
+  summary: string | null;
+  audioParts: number;
+  questions: QuizQuestion[] | null;
 };
 
 export type TranslateRequest = {

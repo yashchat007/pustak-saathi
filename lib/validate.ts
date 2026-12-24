@@ -140,7 +140,17 @@ export function validateQuizRequest(body: unknown): ValidationResult<QuizRequest
   if (!fileHash || !isFileHash(fileHash)) {
     return { ok: false, error: "fileHash must be a 12-character hex string." };
   }
-  return { ok: true, value: { summary, fileHash } };
+
+  let title: string | undefined;
+  if (body.title !== undefined) {
+    const rawTitle = readString(body.title)?.trim();
+    if (!rawTitle) {
+      return { ok: false, error: "title must be a non-empty string when provided." };
+    }
+    title = rawTitle.slice(0, 200);
+  }
+
+  return { ok: true, value: { summary, fileHash, title } };
 }
 
 export function validateGradeRequest(body: unknown): ValidationResult<GradeRequest> {
@@ -148,14 +158,14 @@ export function validateGradeRequest(body: unknown): ValidationResult<GradeReque
     return { ok: false, error: "Request body must be a JSON object." };
   }
   const question = readString(body.question)?.trim() ?? "";
-  const expected = readString(body.expected_answer)?.trim() ?? "";
-  const student = readString(body.student_answer)?.trim() ?? "";
-  if (!question || !expected || !student) {
-    return { ok: false, error: "question, expected_answer, and student_answer are required." };
+  const expected = readString(body.expected)?.trim() ?? "";
+  const answer = readString(body.answer)?.trim() ?? "";
+  if (!question || !expected || !answer) {
+    return { ok: false, error: "question, expected, and answer are required." };
   }
   return {
     ok: true,
-    value: { question, expected_answer: expected, student_answer: student },
+    value: { question, expected, answer },
   };
 }
 

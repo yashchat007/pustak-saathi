@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { chunkText, isTextUsable, joinSummaries, splitSentences } from "../lib/text-utils";
+import {
+  chunkText,
+  detectChapters,
+  isChapterHeading,
+  isTextUsable,
+  joinSummaries,
+  planSummaryChunks,
+  splitSentences,
+} from "../lib/text-utils";
 
 describe("splitSentences", () => {
   it("splits English and Hindi sentence endings", () => {
@@ -50,5 +58,48 @@ describe("isTextUsable", () => {
 describe("joinSummaries", () => {
   it("joins non-empty summaries with blank lines", () => {
     assert.equal(joinSummaries(["पहला", "  ", "दूसरा"]), "पहला\n\nदूसरा");
+  });
+});
+
+describe("chapter detection", () => {
+  it("recognizes common English and Hindi headings", () => {
+    assert.equal(isChapterHeading("Chapter 1"), true);
+    assert.equal(isChapterHeading("CHAPTER I"), true);
+    assert.equal(isChapterHeading("अध्याय 1"), true);
+    assert.equal(isChapterHeading("Part One"), true);
+    assert.equal(isChapterHeading("2. The Village Library"), true);
+    assert.equal(isChapterHeading("This is an ordinary sentence."), false);
+  });
+
+  it("splits a book when two or more chapters are found", () => {
+    const text = [
+      "Chapter 1",
+      "The library opened at dawn.",
+      "Chapter 2",
+      "The children arrived with books.",
+    ].join("\n");
+    const chapters = detectChapters(text);
+    assert.equal(chapters.length, 2);
+    assert.match(chapters[0] ?? "", /library opened/);
+    assert.match(chapters[1] ?? "", /children arrived/);
+  });
+
+  it("keeps the current chunking when no chapters are found", () => {
+    const plan = planSummaryChunks("One short paragraph about a village library.", 12_000);
+    assert.equal(plan.usedChapters, false);
+    assert.equal(plan.longChapter, false);
+    assert.equal(plan.chunks.length, 1);
+  });
+
+  it("splits a long chapter into parts", () => {
+    const longBody = `${"A village library story. ".repeat(20)}`;
+    const text = `Chapter 1\n${longBody}\nChapter 2\nShort ending.`;
+    const plan = planSummaryChunks(text, 80);
+    assert.equal(plan.usedChapters, true);
+    assert.equal(plan.longChapter, true);
+    assert.ok(plan.chunks.length >= 3);
+    for (const chunk of plan.chunks) {
+      assert.ok(chunk.length <= 80);
+    }
   });
 });

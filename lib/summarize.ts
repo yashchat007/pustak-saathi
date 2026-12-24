@@ -1,5 +1,6 @@
 import { getCachedBook, saveSummary } from "./cache";
 import type { SummarizeRequest, SummarizeResponse } from "./contracts";
+import { getMemorySummary, saveMemorySummary } from "./memory-cache";
 import { createHindiChatCompletion } from "./sarvam";
 
 const CHUNK_SYSTEM =
@@ -13,6 +14,10 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
     const cached = await getCachedBook(request.fileHash);
     if (cached?.summary_hi) {
       return { summary: cached.summary_hi, cached: true };
+    }
+    const memorySummary = getMemorySummary(request.fileHash);
+    if (memorySummary) {
+      return { summary: memorySummary, cached: true };
     }
   }
 
@@ -28,6 +33,7 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
       title: request.title,
       summary,
     });
+    saveMemorySummary(request.fileHash, summary);
   }
 
   return { summary, cached: false };
