@@ -30,10 +30,12 @@ export async function POST(request: Request): Promise<Response> {
   }
   const hash = typeof body.hash === "string" ? body.hash.trim() : "";
   const extractedText = typeof body.extractedText === "string" ? body.extractedText.trim() : "";
+  const languageRaw = typeof body.language === "string" ? body.language.trim() : "";
+  const language = languageRaw === "en-IN" || languageRaw === "hi-IN" ? languageRaw : null;
   if (!isFileHash(hash) || !extractedText) {
     return jsonError("hash and extractedText are required.", 400);
   }
 
-  await rememberExtractedText(hash, extractedText);
+  await rememberExtractedText(hash, extractedText, language);
   return Response.json({ saved: true });
 }

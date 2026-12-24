@@ -3,13 +3,16 @@ import { getCachedBook, saveExtractedText } from "./cache";
 import type { BookCacheResponse } from "./contracts";
 import {
   getMemoryEnglishSummary,
+  getMemoryExtractedLanguage,
   getMemoryExtractedText,
   getMemoryQuiz,
   getMemorySummary,
   saveMemoryExtractedText,
 } from "./memory-cache";
 import { parseQuizValue } from "./quiz";
-import { normalizePageMarkers } from "./text-utils";
+import { canReuseExtractedText, normalizePageMarkers } from "./text-utils";
+
+export { canReuseExtractedText };
 
 export async function lookupBookCache(fileHash: string): Promise<BookCacheResponse> {
   const cached = await getCachedBook(fileHash);
@@ -22,26 +25,38 @@ export async function lookupBookCache(fileHash: string): Promise<BookCacheRespon
     0;
   const rawExtracted = cached?.extracted_text?.trim() || getMemoryExtractedText(fileHash);
   const extractedText = rawExtracted ? normalizePageMarkers(rawExtracted) : null;
+  const extractedLanguage = cached?.extracted_language?.trim() || getMemoryExtractedLanguage(fileHash);
 
   return {
     summary: summary || null,
     summaryEn: summaryEn || null,
     extractedText: extractedText || null,
+    extractedLanguage: extractedLanguage || null,
     audioParts,
     questions,
   };
 }
 
-export async function lookupExtractedText(fileHash: string): Promise<string | null> {
+export async function lookupExtractedText(
+  fileHash: string,
+  requestedLanguage?: string | null,
+): Promise<string | null> {
   const cached = await lookupBookCache(fileHash);
+  if (!cached.extractedText || !canReuseExtractedText(cached.extractedLanguage, requestedLanguage)) {
+    return null;
+  }
   return cached.extractedText;
 }
 
-export async function rememberExtractedText(fileHash: string, extractedText: string): Promise<void> {
+export async function rememberExtractedText(
+  fileHash: string,
+  extractedText: string,
+  language?: string | null,
+): Promise<void> {
   const text = extractedText.trim();
   if (!fileHash || !text) {
     return;
   }
-  await saveExtractedText(fileHash, text);
-  saveMemoryExtractedText(fileHash, text);
+  await saveExtractedText(fileHash, text, language);
+  saveMemoryExtractedText(fileHash, text, language);
 }

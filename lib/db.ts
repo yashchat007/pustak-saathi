@@ -56,6 +56,7 @@ const SCHEMA_STATEMENTS = [
    ON missed_questions (user_id, book, question)`,
   `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS summary_en TEXT`,
   `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS extracted_text TEXT`,
+  `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS extracted_language TEXT`,
   `CREATE TABLE IF NOT EXISTS chunk_summaries (
     chunk_hash    TEXT PRIMARY KEY,
     summary       TEXT NOT NULL,

@@ -26,6 +26,7 @@ type BookRow = {
   quiz_json: unknown;
   audio_parts: number;
   extracted_text: string | null;
+  extracted_language: string | null;
 };
 
 function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boolean }) {
@@ -71,6 +72,7 @@ function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boo
           quiz_json: null,
           audio_parts: 0,
           extracted_text: null,
+          extracted_language: null,
         };
         current.title = current.title ?? (typeof params[1] === "string" ? params[1] : current.title);
         if (typeof params[2] === "string" && !current.summary_hi) {
@@ -90,6 +92,7 @@ function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boo
           quiz_json: null,
           audio_parts: 0,
           extracted_text: null,
+          extracted_language: null,
         };
         if (!current.quiz_json) {
           current.quiz_json = typeof params[1] === "string" ? JSON.parse(params[1]) : params[1];
@@ -108,6 +111,7 @@ function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boo
           quiz_json: null,
           audio_parts: 0,
           extracted_text: null,
+          extracted_language: null,
         };
         if (typeof params[1] === "string" && !current.summary_en) {
           current.summary_en = params[1];
@@ -126,8 +130,12 @@ function createMockPg(options?: { failFirstSchema?: boolean; failAllSchema?: boo
           quiz_json: null,
           audio_parts: 0,
           extracted_text: null,
+          extracted_language: null,
         };
-        if (typeof params[1] === "string" && !current.extracted_text) {
+        if (sql.includes("extracted_language") && typeof params[1] === "string") {
+          current.extracted_text = params[1];
+          current.extracted_language = typeof params[2] === "string" ? params[2] : current.extracted_language;
+        } else if (typeof params[1] === "string" && !current.extracted_text) {
           current.extracted_text = params[1];
         }
         books.set(hash, current);
@@ -380,6 +388,7 @@ describe("database cache by file hash", () => {
       quiz_json: null,
       audio_parts: 2,
       extracted_text: null,
+      extracted_language: null,
     });
     setDbClientForTests(mock.client);
 

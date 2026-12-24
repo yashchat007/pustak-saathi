@@ -26,6 +26,8 @@ import {
   scannedPdfFitsLimits,
 } from "@/lib/pdf-client";
 import {
+  canReuseExtractedText,
+  fallbackExtractedText,
   groupCombineBatches,
   joinSummaries,
   MAX_BOOK_CHARS,
@@ -124,14 +126,15 @@ export function HomeApp() {
     setEnglishSummary("");
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
+    setProgressWarning("");
   }
 
-  async function saveExtractedText(hash: string, text: string) {
+  async function saveExtractedText(hash: string, text: string, language?: "hi-IN" | "en-IN") {
     try {
       await fetch("/api/book-cache", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hash, extractedText: text }),
+        body: JSON.stringify({ hash, extractedText: text, language }),
       });
     } catch {
       // Extraction still works if the cache write fails.
@@ -233,7 +236,8 @@ export function HomeApp() {
       setFileHash(hashed.fileHash);
 
       const cached = await loadCachedBook(hashed.fileHash);
-      if (cached?.summary) {
+      const reuseCachedText = canReuseExtractedText(cached?.extractedLanguage, bookLanguage);
+      if (cached?.summary && reuseCachedText) {
         applyCachedBook(
           cached.extractedText
             ? { ...cached, extractedText: normalizePageMarkers(cached.extractedText) }
@@ -244,20 +248,30 @@ export function HomeApp() {
           const extracted = await extractPdfText(file, hashed);
           setPageCount(extracted.pageCount);
           let bookTextValue = extracted.text;
+          let scanned = false;
           if (!extracted.usable && scannedPdfFitsLimits(file, extracted.pageCount)) {
-            bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
+            try {
+              bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
+              scanned = true;
+            } catch (error) {
+              const fallback = fallbackExtractedText(extracted.text);
+              if (!fallback) {
+                throw error;
+              }
+              bookTextValue = fallback;
+            }
           }
           if (bookTextValue) {
             setBookText(bookTextValue);
             setTextLength(bookTextValue.length);
-            await saveExtractedText(hashed.fileHash, bookTextValue);
+            await saveExtractedText(hashed.fileHash, bookTextValue, scanned ? bookLanguage : undefined);
           }
         }
         await continueCachedBook(cached, hashed.fileHash, file.name);
         return;
       }
 
-      if (cached?.extractedText) {
+      if (cached?.extractedText && reuseCachedText) {
         const savedText = normalizePageMarkers(cached.extractedText);
         if (savedText.length > MAX_BOOK_CHARS) {
           setStatus({
@@ -277,14 +291,29 @@ export function HomeApp() {
       setTextLength(extracted.text.length);
 
       let bookTextValue = extracted.text;
+      let scanned = false;
       if (!extracted.usable) {
         if (!scannedPdfFitsLimits(file, extracted.pageCount)) {
-          setStatus({ kind: "error", message: SCANNED_PDF_TOO_BIG });
-          return;
+          const fallback = fallbackExtractedText(extracted.text);
+          if (!fallback) {
+            setStatus({ kind: "error", message: SCANNED_PDF_TOO_BIG });
+            return;
+          }
+          bookTextValue = fallback;
+        } else {
+          setStatus({ kind: "working", message: "Reading the scanned PDF..." });
+          try {
+            bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
+            scanned = true;
+          } catch (error) {
+            const fallback = fallbackExtractedText(extracted.text);
+            if (!fallback) {
+              throw error;
+            }
+            bookTextValue = fallback;
+          }
+          setTextLength(bookTextValue.length);
         }
-        setStatus({ kind: "working", message: "Reading the scanned PDF..." });
-        bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
-        setTextLength(bookTextValue.length);
       }
 
       if (bookTextValue.length > MAX_BOOK_CHARS) {
@@ -296,7 +325,7 @@ export function HomeApp() {
       }
 
       setBookText(bookTextValue);
-      await saveExtractedText(hashed.fileHash, bookTextValue);
+      await saveExtractedText(hashed.fileHash, bookTextValue, scanned ? bookLanguage : undefined);
       setStatus({ kind: "idle", message: "" });
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : PDF_READ_ERROR;
@@ -579,10 +608,9 @@ export function HomeApp() {
       </header>
 
       <section className="card stack">
-        <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
-
         <label className="language-choice">
-          Book language
+          स्कैन की गई PDF की भाषा
+          <span>Scanned PDF language</span>
           <select
             value={bookLanguage}
             disabled={busy}
@@ -592,6 +620,8 @@ export function HomeApp() {
             <option value="en-IN">English</option>
           </select>
         </label>
+
+        <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
 
         <div className="actions">
           {samples.map((sample) => (

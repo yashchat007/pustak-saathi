@@ -6,13 +6,14 @@ export type CachedBook = {
   summary_hi: string | null;
   summary_en: string | null;
   extracted_text: string | null;
+  extracted_language: string | null;
   quiz_json: unknown;
   audio_parts: number;
 };
 
 export async function getCachedBook(fileHash: string): Promise<CachedBook | null> {
   const rows = await query<CachedBook>(
-    "SELECT file_hash, title, summary_hi, summary_en, extracted_text, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
+    "SELECT file_hash, title, summary_hi, summary_en, extracted_text, extracted_language, quiz_json, audio_parts FROM books_cache WHERE file_hash = $1",
     [fileHash],
   );
   return rows?.[0] ?? null;
@@ -36,7 +37,23 @@ export async function saveChunkSummary(chunkHash: string, summary: string): Prom
   );
 }
 
-export async function saveExtractedText(fileHash: string, extractedText: string): Promise<void> {
+export async function saveExtractedText(
+  fileHash: string,
+  extractedText: string,
+  language?: string | null,
+): Promise<void> {
+  if (language) {
+    await query(
+      `INSERT INTO books_cache (file_hash, extracted_text, extracted_language)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (file_hash) DO UPDATE
+       SET extracted_text = EXCLUDED.extracted_text,
+           extracted_language = EXCLUDED.extracted_language`,
+      [fileHash, extractedText, language],
+    );
+    return;
+  }
+
   await query(
     `INSERT INTO books_cache (file_hash, extracted_text)
      VALUES ($1, $2)

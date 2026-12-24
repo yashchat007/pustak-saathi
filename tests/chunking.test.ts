@@ -49,6 +49,7 @@ describe("isTextUsable", () => {
   it("rejects empty or tiny extracts", () => {
     assert.equal(isTextUsable(""), false);
     assert.equal(isTextUsable("hi"), false);
+    assert.equal(isTextUsable("short scan"), false);
   });
 
   it("accepts a normal paragraph", () => {
@@ -60,8 +61,8 @@ describe("isTextUsable", () => {
     );
   });
 
-  it("rejects short or mostly non-letter extracts", () => {
-    assert.equal(isTextUsable("A short readable sentence about a library."), false);
+  it("accepts a short text PDF and rejects mostly non-letter extracts", () => {
+    assert.equal(isTextUsable("A short readable sentence about a library."), true);
     assert.equal(isTextUsable(`${"!@#$%^&*()_+-=[]{}".repeat(20)} library`), false);
   });
 });
@@ -89,9 +90,35 @@ describe("chapter detection", () => {
     assert.equal(isChapterHeading("Chapter 1"), true);
     assert.equal(isChapterHeading("CHAPTER I"), true);
     assert.equal(isChapterHeading("अध्याय 1"), true);
+    assert.equal(isChapterHeading("अध्याय १"), true);
+    assert.equal(isChapterHeading("पहला अध्याय"), true);
+    assert.equal(isChapterHeading("दूसरा अध्याय"), true);
+    assert.equal(isChapterHeading("अध्याय एक"), true);
+    assert.equal(isChapterHeading("अध्याय दो"), true);
+    assert.equal(isChapterHeading("॥ अध्याय १ ॥"), true);
     assert.equal(isChapterHeading("Part One"), true);
-    assert.equal(isChapterHeading("2. The Village Library"), true);
+    assert.equal(isChapterHeading("2. The Village Library"), false);
+    assert.equal(isChapterHeading("1. Buy milk"), false);
     assert.equal(isChapterHeading("This is an ordinary sentence."), false);
+  });
+
+  it("detects Hindi chapter headings and ignores numbered lists", () => {
+    const hindi = ["पहला अध्याय", "गाँव में सुबह हुई।", "दूसरा अध्याय", "बच्चे स्कूल गए।"].join("\n");
+    assert.equal(detectChapters(hindi).length, 2);
+
+    const danda = ["॥ अध्याय १ ॥", "पहला भाग।", "॥ अध्याय २ ॥", "दूसरा भाग।"].join("\n");
+    assert.equal(detectChapters(danda).length, 2);
+
+    const numberedWords = ["अध्याय एक", "शुरुआत।", "अध्याय दो", "अंत।"].join("\n");
+    assert.equal(detectChapters(numberedWords).length, 2);
+
+    const list = ["Shopping", "1. Buy milk", "2. Buy bread", "3. Buy eggs"].join("\n");
+    assert.equal(detectChapters(list).length, 0);
+
+    const standalone = ["Intro", "", "1. The Village Library", "", "The library opened.", "", "2. The Children", "", "They arrived."].join(
+      "\n",
+    );
+    assert.equal(detectChapters(standalone).length, 2);
   });
 
   it("splits a book when two or more chapters are found", () => {

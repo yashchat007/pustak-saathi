@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MicButton } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
 
@@ -59,6 +59,8 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [micStop, setMicStop] = useState(0);
+  const verdictRef = useRef<GradeVerdict | null>(null);
 
   const current = questions[index];
 
@@ -80,6 +82,8 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
       const data = (await response.json()) as { stored?: boolean };
       if (!response.ok || data.stored === false) {
         onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
+      } else {
+        onProgressWarning("");
       }
     } catch {
       onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
@@ -105,6 +109,8 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
       const data = (await response.json()) as { stored?: boolean };
       if (!response.ok || data.stored === false) {
         onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+      } else {
+        onProgressWarning("");
       }
       onReviewChange?.();
     } catch {
@@ -117,6 +123,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
     if (!current || !answer.trim() || busy || verdict) {
       return;
     }
+    setMicStop((value) => value + 1);
     setBusy(true);
     setError("");
     try {
@@ -133,6 +140,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
         throw new Error(await readError(response));
       }
       const data = (await response.json()) as GradeResponse;
+      verdictRef.current = data.verdict;
       setVerdict(data.verdict);
       const nextScore = score + scoreFor(data.verdict);
       setScore(nextScore);
@@ -158,6 +166,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
     }
     setIndex((value) => value + 1);
     setAnswer("");
+    verdictRef.current = null;
     setVerdict(null);
     setError("");
   }
@@ -197,12 +206,21 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
         />
         <MicButton
           disabled={busy || Boolean(verdict)}
-          onTranscript={(text) => setAnswer(text)}
+          stopSignal={micStop}
+          onTranscript={(text) => {
+            if (verdictRef.current) {
+              return;
+            }
+            setAnswer(text);
+          }}
           onError={setError}
         />
       </div>
       {error ? <p className="status error">{error}</p> : null}
       {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
+      {verdict === "wrong" || verdict === "partly" ? (
+        <p className="quiz-question">सही उत्तर: {current?.expected_answer}</p>
+      ) : null}
       <div className="actions">
         {verdict ? (
           <button className="button" type="button" onClick={onNext}>

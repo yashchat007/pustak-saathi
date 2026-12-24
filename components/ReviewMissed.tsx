@@ -47,6 +47,8 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [micStop, setMicStop] = useState(0);
+  const notesRef = useRef<Record<number, GradeVerdict>>({});
   const timersRef = useRef<number[]>([]);
 
   useEffect(() => {
@@ -109,6 +111,7 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
     if (!answer) {
       return;
     }
+    setMicStop((value) => value + 1);
     setBusyId(id);
     setError("");
     try {
@@ -134,7 +137,10 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
         const fixData = (await fixResponse.json()) as { stored?: boolean };
         if (!fixResponse.ok || fixData.stored === false) {
           onProgressWarning("सुधार इस पृष्ठ पर रखा गया। The fixed mark could not be saved to the database.");
+        } else {
+          onProgressWarning("");
         }
+        notesRef.current = { ...notesRef.current, [id]: "correct" };
         setNotes((current) => ({ ...current, [id]: "correct" }));
         const timer = window.setTimeout(() => {
           setItems((current) => current.filter((entry) => Number(entry.id) !== id));
@@ -142,6 +148,7 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
         }, REVIEW_FIXED_DELAY_MS);
         timersRef.current.push(timer);
       } else {
+        notesRef.current = { ...notesRef.current, [id]: data.verdict };
         setNotes((current) => ({ ...current, [id]: data.verdict }));
       }
     } catch (caught) {
@@ -175,7 +182,13 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
               />
               <MicButton
                 disabled={busyId === id}
-                onTranscript={(text) => setAnswers((current) => ({ ...current, [id]: text }))}
+                stopSignal={micStop}
+                onTranscript={(text) => {
+                  if (notesRef.current[id]) {
+                    return;
+                  }
+                  setAnswers((current) => ({ ...current, [id]: text }));
+                }}
                 onError={setError}
               />
             </div>

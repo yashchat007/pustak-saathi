@@ -3,7 +3,8 @@ export const TTS_CHUNK_CHARS = 2_500;
 export const MAX_SUMMARIZE_CHARS = 24_000;
 export const MAX_TTS_CHARS = 4_000;
 export const MAX_BOOK_CHARS = 200_000;
-export const MIN_USEFUL_TEXT_CHARS = 200;
+export const MIN_USEFUL_TEXT_CHARS = 20;
+export const MIN_SCAN_TEXT_LETTERS = 20;
 export const MAYURA_MAX_CHARS = 1_000;
 
 const SENTENCE_END = /(?<=[.!?।॥])\s+/;
@@ -87,20 +88,31 @@ export function chunkText(text: string, maxChars: number): string[] {
 
 export function isTextUsable(text: string): boolean {
   const compact = text.replace(/\s+/g, " ").trim();
-  if (compact.length < MIN_USEFUL_TEXT_CHARS) {
-    return false;
-  }
-
   const letters = compact.replace(/[^\p{L}\p{N}]+/gu, "");
-  if (letters.length < MIN_USEFUL_TEXT_CHARS) {
+  if (letters.length < MIN_SCAN_TEXT_LETTERS) {
     return false;
   }
-  if (letters.length / compact.length < 0.5) {
+  if (compact.length > 0 && letters.length / compact.length < 0.5) {
     return false;
   }
 
   const replacementChars = (compact.match(/\uFFFD/g) ?? []).length;
-  return replacementChars / compact.length < 0.05;
+  return compact.length === 0 ? false : replacementChars / compact.length < 0.05;
+}
+
+export function fallbackExtractedText(text: string): string | null {
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function canReuseExtractedText(
+  storedLanguage: string | null | undefined,
+  requestedLanguage?: string | null,
+): boolean {
+  if (!storedLanguage || !requestedLanguage) {
+    return true;
+  }
+  return storedLanguage === requestedLanguage;
 }
 
 export function splitForMayura(text: string): string[] {
@@ -122,15 +134,34 @@ export function joinSummaries(summaries: string[]): string {
     .join("\n\n");
 }
 
-const CHAPTER_HEADING =
-  /^(?:chapter\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b.*|part\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|[ivxlcdm]+)\b.*|अध्याय\s*[०-९0-9]+.*|(?:\d{1,2}|[०-९]{1,2})[.)]\s+\S.{0,70})$/i;
+const HINDI_ORDINAL =
+  "पहला|पहली|पहले|दूसरा|दूसरी|दूसरे|तीसरा|तीसरी|तीसरे|चौथा|चौथी|पाँचवाँ|पाँचवां|पांचवां|पांचवाँ|छठा|छठी|सातवाँ|सातवां|आठवाँ|आठवां|नौवाँ|नौवां|दसवाँ|दसवां";
+const HINDI_NUMBER = "एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ|दस";
+const CHAPTER_HEADING = new RegExp(
+  `^(?:chapter\\s+(?:\\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\\b.*|part\\s+(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|[ivxlcdm]+)\\b.*|अध्याय\\s*(?:[०-९0-9]+|${HINDI_NUMBER})(?=\\s|$|[।॥]).*|(?:${HINDI_ORDINAL})\\s+अध्याय(?=\\s|$|[।॥]).*)$`,
+  "i",
+);
+const NUMBERED_HEADING = /^(?:\d{1,2}|[०-९]{1,2})[.)]\s+\S.{0,70}$/;
+
+function headingCore(line: string): string {
+  return line.trim().replace(/^[॥\s]+/, "").replace(/[॥\s]+$/, "").trim();
+}
 
 export function isChapterHeading(line: string): boolean {
-  const trimmed = line.trim();
+  const trimmed = headingCore(line);
   if (!trimmed || trimmed.length > 90) {
     return false;
   }
   return CHAPTER_HEADING.test(trimmed);
+}
+
+export function isNumberedHeadingLine(line: string): boolean {
+  const trimmed = headingCore(line);
+  return Boolean(trimmed) && trimmed.length <= 90 && NUMBERED_HEADING.test(trimmed);
+}
+
+function isBlankLine(line: string | undefined): boolean {
+  return !line || line.trim().length === 0;
 }
 
 export function detectChapters(text: string): string[] {
@@ -138,7 +169,9 @@ export function detectChapters(text: string): string[] {
   const headingIndexes: number[] = [];
 
   for (const [index, line] of lines.entries()) {
-    if (isChapterHeading(line)) {
+    const numberedStandalone =
+      isNumberedHeadingLine(line) && isBlankLine(lines[index - 1]) && isBlankLine(lines[index + 1]);
+    if (isChapterHeading(line) || numberedStandalone) {
       headingIndexes.push(index);
     }
   }

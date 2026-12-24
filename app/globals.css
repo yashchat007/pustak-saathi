@@ -129,6 +129,11 @@ button {
   flex-direction: column;
   gap: 6px;
   color: var(--ink-soft);
+  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
+}
+
+.language-choice span {
+  font-size: 0.92rem;
 }
 
 .language-choice select {

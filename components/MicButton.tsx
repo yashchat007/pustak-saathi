@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TranscribeResponse } from "@/lib/contracts";
 import { micStartErrorMessage } from "@/lib/mic-errors";
 import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
 type MicButtonProps = {
   disabled?: boolean;
+  stopSignal?: number;
   onTranscript: (text: string) => void;
   onError: (message: string) => void;
 };
@@ -27,7 +28,7 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
+export function MicButton({ disabled, stopSignal = 0, onTranscript, onError }: MicButtonProps) {
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [level, setLevel] = useState(0);
@@ -93,7 +94,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
     };
   }, []);
 
-  async function stopAndSend() {
+  const stopAndSend = useCallback(async () => {
     const recorder = recorderRef.current;
     if (!recorder || stoppingRef.current || recorder.state === "inactive") {
       return;
@@ -135,7 +136,17 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
       stoppingRef.current = false;
       setBusy(false);
     }
-  }
+  }, [onError, onTranscript]);
+
+  useEffect(() => {
+    if (!stopSignal || !recording) {
+      return;
+    }
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+    }
+    void stopAndSend();
+  }, [stopSignal, recording, stopAndSend]);
 
   async function onClick() {
     if (disabled || busy) {
@@ -181,7 +192,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
   return (
     <div className="mic-control">
       <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => void onClick()}>
-        {busy ? "Listening..." : recording ? "Stop" : "Mic"}
+        {busy ? "लिखाई हो रही है। Transcribing..." : recording ? "Stop" : "Mic"}
       </button>
       {recording ? (
         <div className="mic-level" aria-hidden="true">

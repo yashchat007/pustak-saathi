@@ -26,16 +26,51 @@ describe("isSameAppRequest", () => {
     assert.equal(isSameAppRequest(requestWith({ referer: "http://127.0.0.1/book" })), true);
   });
 
-  it("allows the proxy case when Origin matches x-forwarded-host", () => {
+  it("allows the grok.bot proxy case when the browser marks the request same-origin", () => {
     const request = new Request("http://localhost:3000/api/summarize", {
       method: "POST",
       headers: {
         host: "localhost:3000",
         "x-forwarded-host": "pustak-saathi.apps.grok.bot",
         origin: "https://pustak-saathi.apps.grok.bot",
+        "sec-fetch-site": "same-origin",
       },
     });
     assert.equal(isSameAppRequest(request), true);
+  });
+
+  it("allows a configured forwarded host when Origin matches it", () => {
+    const previous = process.env.APP_HOST;
+    process.env.APP_HOST = "pustak-saathi.apps.grok.bot";
+    try {
+      const request = new Request("http://localhost:3000/api/summarize", {
+        method: "POST",
+        headers: {
+          host: "localhost:3000",
+          "x-forwarded-host": "pustak-saathi.apps.grok.bot",
+          origin: "https://pustak-saathi.apps.grok.bot",
+        },
+      });
+      assert.equal(isSameAppRequest(request), true);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.APP_HOST;
+      } else {
+        process.env.APP_HOST = previous;
+      }
+    }
+  });
+
+  it("rejects a spoofed x-forwarded-host that is not the configured app host", () => {
+    const request = new Request("http://localhost:3000/api/summarize", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-host": "evil.example",
+        origin: "https://evil.example",
+      },
+    });
+    assert.equal(isSameAppRequest(request), false);
   });
 
   it("allows sec-fetch-site same-origin even when the host header is internal", () => {
