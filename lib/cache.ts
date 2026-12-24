@@ -1,0 +1,81 @@
+import { query } from "./db";
+
+export type CachedBook = {
+  file_hash: string;
+  title: string | null;
+  summary_hi: string | null;
+  audio_parts: number;
+};
+
+export async function getCachedBook(fileHash: string): Promise<CachedBook | null> {
+  const rows = await query<CachedBook>(
+    "SELECT file_hash, title, summary_hi, audio_parts FROM books_cache WHERE file_hash = $1",
+    [fileHash],
+  );
+  return rows?.[0] ?? null;
+}
+
+export async function saveSummary(options: {
+  fileHash: string;
+  title?: string;
+  summary: string;
+}): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, title, summary_hi)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET title = COALESCE(EXCLUDED.title, books_cache.title),
+         summary_hi = EXCLUDED.summary_hi`,
+    [options.fileHash, options.title ?? null, options.summary],
+  );
+}
+
+export async function saveAudioParts(options: {
+  fileHash: string;
+  title?: string;
+  summary?: string;
+  parts: Buffer[];
+}): Promise<boolean> {
+  const inserted = await query(
+    `INSERT INTO books_cache (file_hash, title, summary_hi, audio_parts)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET title = COALESCE(EXCLUDED.title, books_cache.title),
+         summary_hi = COALESCE(EXCLUDED.summary_hi, books_cache.summary_hi),
+         audio_parts = EXCLUDED.audio_parts
+     RETURNING file_hash`,
+    [options.fileHash, options.title ?? null, options.summary ?? null, options.parts.length],
+  );
+  if (!inserted) {
+    return false;
+  }
+
+  await query("DELETE FROM audio_parts WHERE file_hash = $1", [options.fileHash]);
+  for (const [index, mp3] of options.parts.entries()) {
+    const saved = await query(
+      "INSERT INTO audio_parts (file_hash, part, mp3) VALUES ($1, $2, $3)",
+      [options.fileHash, index, mp3],
+    );
+    if (!saved) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function getAudioPart(fileHash: string, part: number): Promise<Buffer | null> {
+  const rows = await query<{ mp3: Buffer }>(
+    "SELECT mp3 FROM audio_parts WHERE file_hash = $1 AND part = $2",
+    [fileHash, part],
+  );
+  const mp3 = rows?.[0]?.mp3;
+  return mp3 ?? null;
+}
+
+export async function getCachedAudioPartCount(fileHash: string): Promise<number | null> {
+  const book = await getCachedBook(fileHash);
+  if (!book || book.audio_parts < 1) {
+    return null;
+  }
+  return book.audio_parts;
+}
