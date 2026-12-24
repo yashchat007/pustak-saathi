@@ -91,10 +91,7 @@ export function answerCapturesPartOfIdea(expected: string, answer: string): bool
   if (keyIdeaAlias) {
     return true;
   }
-  if (matched.size >= 2) {
-    return true;
-  }
-  return matched.size / expectedTokens.length >= 0.3;
+  return matched.size >= 2;
 }
 
 export function parseGradeVerdict(value: unknown): GradeVerdict | null {

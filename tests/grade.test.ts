@@ -135,6 +135,10 @@ describe("gradeAnswer", () => {
     const answer = "कोई शादी होगी?";
     assert.equal(answerCapturesPartOfIdea(expected, answer), true);
     assert.equal(answerCapturesPartOfIdea(expected, "koi shaadi hogi"), true);
+    assert.equal(
+      answerCapturesPartOfIdea("अमीर कुंवारे आदमी को पत्नी की ज़रूरत होती है", "koi shaadi hogi"),
+      true,
+    );
 
     const result = await gradeAnswer({
       question: "एक सर्वमान्य सत्य क्या माना जाता है?",
@@ -154,5 +158,9 @@ describe("answerCapturesPartOfIdea", () => {
     const expected = "अमीर कुंवारे आदमी को पत्नी चाहिए";
     assert.equal(answerCapturesPartOfIdea(expected, "आदमी सूरज देखता है"), false);
     assert.equal(answerCapturesPartOfIdea(expected, "सूरज पूरब से उगता है"), false);
+  });
+
+  it("does not mark a short expected answer partly from one shared word", () => {
+    assert.equal(answerCapturesPartOfIdea("एक अमीर आदमी", "अमीर"), false);
   });
 });

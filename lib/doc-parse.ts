@@ -20,6 +20,7 @@ type ParseStatusPayload = {
 type ParseBlock = {
   text?: string;
   reading_order?: number;
+  layout_tag?: string;
 };
 
 type ParseResultsPayload = {
@@ -67,12 +68,21 @@ export function extractParseText(payload: ParseResultsPayload): string {
         (left, right) => (left.reading_order ?? 0) - (right.reading_order ?? 0),
       );
       const pageText = blocks
-        .map((block) => stripMarkup(block.text ?? ""))
+        .map((block) => {
+          const text = stripMarkup(block.text ?? "");
+          if (!text) {
+            return "";
+          }
+          const tag = block.layout_tag?.trim().toLowerCase() ?? "";
+          return tag === "section-title" ? `\n${text}\n` : text;
+        })
         .filter((text) => text.length > 0)
-        .join("\n");
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
       if (pageText) {
         const pageNumber = page.page_num ?? pages.length + 1;
-        pages.push(`[Page ${pageNumber}] ${pageText}`);
+        pages.push(`[Page ${pageNumber}]\n${pageText}`);
       }
     }
   }

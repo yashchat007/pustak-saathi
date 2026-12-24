@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { POST as docPost } from "../app/api/doc/route";
 import { GET as docStatusGet } from "../app/api/doc/status/route";
 import { extractParseText, validateScannedPdfUpload } from "../lib/doc-parse";
+import { detectChapters } from "../lib/text-utils";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { scannedPdfFitsLimits } from "../lib/pdf-limits";
 
@@ -70,7 +71,41 @@ describe("extractParseText", () => {
         },
       ],
     });
-    assert.equal(text, "[Page 1] पहला वाक्य\nदूसरा वाक्य");
+    assert.equal(text, "[Page 1]\nपहला वाक्य\nदूसरा वाक्य");
+  });
+
+  it("detects chapter headings at the top of scanned pages", () => {
+    const text = extractParseText({
+      documents: [
+        {
+          pages: [
+            {
+              page_num: 1,
+              blocks: [
+                { text: "Chapter 1", reading_order: 1, layout_tag: "section-title" },
+                { text: "The library opened at dawn.", reading_order: 2 },
+              ],
+            },
+            {
+              page_num: 2,
+              blocks: [
+                { text: "Chapter 2", reading_order: 1, layout_tag: "section-title" },
+                { text: "The children arrived with books.", reading_order: 2 },
+              ],
+            },
+            {
+              page_num: 3,
+              blocks: [
+                { text: "Chapter 3", reading_order: 1 },
+                { text: "The story ends.", reading_order: 2 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    assert.match(text, /\[Page 1\]\nChapter 1/);
+    assert.equal(detectChapters(text).length, 3);
   });
 });
 
@@ -127,7 +162,7 @@ describe("document AI routes", () => {
     assert.equal(response.status, 200);
     const body = (await response.json()) as { status: string; text?: string };
     assert.equal(body.status, "completed");
-    assert.equal(body.text, "[Page 1] स्कैन किया गया पाठ");
+    assert.equal(body.text, "[Page 1]\nस्कैन किया गया पाठ");
     assert.deepEqual(urls, [
       "https://api.sarvam.ai/doc-ai/v1/job/job_abc12345/status",
       "https://api.sarvam.ai/doc-ai/v1/job/job_abc12345/results",

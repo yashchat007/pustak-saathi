@@ -112,7 +112,7 @@ describe("document AI status", () => {
 
     const done = await checkDocumentParse("job_case_ok");
     assert.equal(done.status, "completed");
-    assert.equal(done.text, "[Page 1] स्कैन पाठ");
+    assert.equal(done.text, "[Page 1]\nस्कैन पाठ");
 
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ status: "FAILED", error: "nope" }), {
@@ -252,6 +252,6 @@ describe("doc status route", () => {
     assert.equal(response.status, 200);
     const cached = await bookCacheGet(new Request("http://127.0.0.1/api/book-cache?hash=abcdef123456"));
     const body = (await cached.json()) as { extractedText: string | null };
-    assert.equal(body.extractedText, "[Page 1] नया स्कैन");
+    assert.equal(body.extractedText, "[Page 1]\nनया स्कैन");
   });
 });

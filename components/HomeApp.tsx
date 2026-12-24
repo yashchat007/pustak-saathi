@@ -161,6 +161,22 @@ export function HomeApp() {
     }
   }
 
+  async function continueCachedBook(cached: BookCacheResponse, hash: string, title: string) {
+    applyCachedBook(cached, hash);
+    if (!cached.summary) {
+      return;
+    }
+    if (cached.questions && cached.audioParts > 0) {
+      setStatus({ kind: "ok", message: "Saved summary, audio, and quiz are ready." });
+      return;
+    }
+    setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
+    await finishSummary(cached.summary, hash, title, {
+      skipQuiz: Boolean(cached.questions),
+      skipAudio: cached.audioParts > 0,
+    });
+  }
+
   async function readScannedPdf(file: File, pageCount: number, hash: string): Promise<string> {
     const form = new FormData();
     form.append("file", file, file.name || "book.pdf");
@@ -223,13 +239,7 @@ export function HomeApp() {
             await saveExtractedText(hashed.fileHash, bookTextValue);
           }
         }
-        setStatus({
-          kind: "ok",
-          message:
-            cached.questions && cached.audioParts > 0
-              ? "Saved summary, audio, and quiz are ready."
-              : "Saved summary is ready.",
-        });
+        await continueCachedBook(cached, hashed.fileHash, file.name);
         return;
       }
 
@@ -419,14 +429,7 @@ export function HomeApp() {
       setFileHash(hash);
       const cached = await loadCachedBook(hash);
       if (cached?.summary) {
-        applyCachedBook({ ...cached, extractedText: cached.extractedText || text }, hash);
-        setStatus({
-          kind: "ok",
-          message:
-            cached.questions && cached.audioParts > 0
-              ? "Saved summary, audio, and quiz are ready."
-              : "Saved summary is ready.",
-        });
+        await continueCachedBook({ ...cached, extractedText: cached.extractedText || text }, hash, sample.title);
         return;
       }
       setBookText(text);
