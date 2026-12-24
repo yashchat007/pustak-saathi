@@ -10,6 +10,7 @@ Live: https://pustak-saathi.apps.grok.bot
 - Bulbul v4 Flash for the Hindi audio
 - Sarvam 105B for the quiz questions
 - Sarvam Prism for grading answers
+- Saaras for voice answers and questions
 
 ## Run it yourself
 

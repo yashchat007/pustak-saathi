@@ -23,11 +23,45 @@ async function synthesizeChunk(text: string): Promise<Buffer[]> {
   return [...leftParts, ...rightParts];
 }
 
+async function hashPrefix(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 12);
+}
+
 export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse> {
+  const storageHash =
+    request.purpose === "answer"
+      ? await hashPrefix(`${request.fileHash}:answer:${request.text}`)
+      : request.fileHash;
+
   const cachedCount =
-    (await getCachedAudioPartCount(request.fileHash)) ?? getMemoryAudioPartCount(request.fileHash);
+    (await getCachedAudioPartCount(storageHash)) ?? getMemoryAudioPartCount(storageHash);
   if (cachedCount && cachedCount > 0) {
-    return { hash: request.fileHash, parts: cachedCount, cached: true };
+    return { hash: storageHash, parts: cachedCount, cached: true };
+  }
+
+  if (request.purpose === "answer") {
+    const chunks = chunkText(request.text, TTS_CHUNK_CHARS);
+    if (chunks.length === 0) {
+      throw new Error("Answer text is empty.");
+    }
+    const parts: Buffer[] = [];
+    for (const chunk of chunks) {
+      parts.push(...(await synthesizeChunk(chunk)));
+    }
+    const storedInDb = await saveAudioParts({
+      fileHash: storageHash,
+      title: request.title,
+      summary: request.text,
+      parts,
+    });
+    if (!storedInDb) {
+      saveMemoryAudio(storageHash, parts);
+    }
+    return { hash: storageHash, parts: parts.length, cached: false };
   }
 
   const cachedBook = await getCachedBook(request.fileHash);
@@ -53,7 +87,7 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
     saveMemoryAudio(request.fileHash, parts);
   }
 
-  return { hash: request.fileHash, parts: parts.length, cached: false };
+  return { hash: storageHash, parts: parts.length, cached: false };
 }
 
 export async function readAudioPart(fileHash: string, part: number): Promise<Buffer | null> {

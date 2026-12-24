@@ -1,0 +1,16 @@
+{
+  "samples": [
+    {
+      "id": "eidgah",
+      "title": "ईदगाह (प्रेमचंद)",
+      "file": "/samples/eidgah.txt",
+      "language": "hi"
+    },
+    {
+      "id": "pride",
+      "title": "Pride and Prejudice (opening)",
+      "file": "/samples/pride-and-prejudice.txt",
+      "language": "en"
+    }
+  ]
+}

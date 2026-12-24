@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { query } from "./db";
 
-export type PaidRouteKind = "summarize" | "tts" | "quiz" | "grade";
+export type PaidRouteKind = "summarize" | "tts" | "quiz" | "grade" | "transcribe" | "ask";
 
 type LimitRule = {
   ipHour: number;
@@ -13,6 +13,8 @@ const RULES: Record<PaidRouteKind, LimitRule> = {
   tts: { ipHour: 12, globalDay: 60 },
   quiz: { ipHour: 20, globalDay: 100 },
   grade: { ipHour: 60, globalDay: 400 },
+  transcribe: { ipHour: 30, globalDay: 300 },
+  ask: { ipHour: 20, globalDay: 150 },
 };
 
 type MemoryBucket = {

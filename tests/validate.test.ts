@@ -53,6 +53,10 @@ describe("validateSummarizeRequest", () => {
 describe("validateTtsRequest", () => {
   it("requires text and a 12-character hash", () => {
     assert.equal(validateTtsRequest({ text: "नमस्ते", fileHash: "abcdef123456" }).ok, true);
+    assert.equal(
+      validateTtsRequest({ text: "नमस्ते", fileHash: "abcdef123456", purpose: "answer" }).ok,
+      true,
+    );
     assert.equal(validateTtsRequest({ text: "", fileHash: "abcdef123456" }).ok, false);
     assert.equal(validateTtsRequest({ text: "नमस्ते", fileHash: "xyz" }).ok, false);
   });
