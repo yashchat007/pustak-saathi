@@ -105,7 +105,15 @@ export function validateTtsRequest(body: unknown): ValidationResult<TtsRequest> 
     title = rawTitle.slice(0, 200);
   }
 
-  return { ok: true, value: { text, fileHash, title } };
+  let purpose: "summary" | "answer" = "summary";
+  if (body.purpose !== undefined) {
+    if (body.purpose !== "summary" && body.purpose !== "answer") {
+      return { ok: false, error: "purpose must be summary or answer." };
+    }
+    purpose = body.purpose;
+  }
+
+  return { ok: true, value: { text, fileHash, title, purpose } };
 }
 
 export function validateAudioQuery(hash: string | null, part: string | null): ValidationResult<{
@@ -195,8 +203,11 @@ export function validateProgressSaveRequest(body: unknown): ValidationResult<Pro
   if (typeof body.score !== "number" || typeof body.total !== "number") {
     return { ok: false, error: "score and total must be numbers." };
   }
-  if (!Number.isInteger(body.score) || !Number.isInteger(body.total) || body.score < 0 || body.total < 0) {
-    return { ok: false, error: "score and total must be non-negative integers." };
+  if (!Number.isFinite(body.score) || !Number.isInteger(body.total) || body.score < 0 || body.total < 0) {
+    return { ok: false, error: "score and total must be non-negative numbers." };
+  }
+  if (Math.round(body.score * 2) !== body.score * 2) {
+    return { ok: false, error: "score must be in steps of 0.5." };
   }
   return {
     ok: true,

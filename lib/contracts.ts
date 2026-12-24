@@ -26,6 +26,7 @@ export type TtsRequest = {
   text: string;
   fileHash: string;
   title?: string;
+  purpose?: "summary" | "answer";
 };
 
 export type TtsResponse = {
@@ -62,6 +63,49 @@ export type QuizResponse = {
 
 export type TranscribeResponse = {
   transcript: string;
+};
+
+export type AskMode = "short" | "explain";
+
+export type AskRequest = {
+  fileHash: string;
+  question: string;
+  text: string;
+  mode?: AskMode;
+  previousQuestion?: string;
+  previousAnswer?: string;
+};
+
+export type AskResponse = {
+  answer: string;
+  quote: string;
+  found: boolean;
+  tier: 1 | 2;
+};
+
+export type MissedQuestion = {
+  id: number;
+  user_id: string;
+  book: string;
+  question: string;
+  expected_answer: string;
+  user_answer: string;
+  fixed: boolean;
+};
+
+export type MissedSaveRequest = {
+  user_id: string;
+  book: string;
+  question: string;
+  expected_answer: string;
+  user_answer: string;
+};
+
+export type SampleBook = {
+  id: string;
+  title: string;
+  file: string;
+  language: "hi" | "en";
 };
 
 export type GradeVerdict = "correct" | "partly" | "wrong";
@@ -103,6 +147,11 @@ export type ProgressSaveRequest = {
   book: string;
   score: number;
   total: number;
+};
+
+export type ProgressResponse = {
+  records: ProgressRecord[];
+  stored: boolean;
 };
 
 export const FILE_HASH_PATTERN = /^[a-f0-9]{12}$/;

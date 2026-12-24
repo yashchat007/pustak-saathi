@@ -1,18 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { AskPanel } from "@/components/AskPanel";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { QuizCard } from "@/components/QuizCard";
+import { ReviewMissed } from "@/components/ReviewMissed";
 import { UploadBox } from "@/components/UploadBox";
 import type {
   BookCacheResponse,
   QuizQuestion,
   QuizResponse,
+  SampleBook,
   SummarizeResponse,
   TtsResponse,
 } from "@/lib/contracts";
+import { sha256PrefixFromText } from "@/lib/hash";
 import { extractPdfText, SCANNED_PDF_TOO_BIG, scannedPdfFitsLimits } from "@/lib/pdf-client";
 import { joinSummaries, MAX_BOOK_CHARS, planSummaryChunks } from "@/lib/text-utils";
+import { getAnonymousUserId } from "@/lib/user-id";
 
 type Status = {
   kind: "idle" | "working" | "ok" | "error";
@@ -22,9 +27,9 @@ type Status = {
 async function readError(response: Response): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "Something went wrong.";
+    return data.error ?? "कुछ गलत हो गया। Something went wrong.";
   } catch {
-    return "Something went wrong.";
+    return "कुछ गलत हो गया। Something went wrong.";
   }
 }
 
@@ -58,9 +63,30 @@ export function HomeApp() {
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
   const [chapterNote, setChapterNote] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle", message: "" });
+  const [samples, setSamples] = useState<SampleBook[]>([]);
+  const [userId, setUserId] = useState("");
+  const [progressWarning, setProgressWarning] = useState("");
+  const [showReview, setShowReview] = useState(false);
   const busy = status.kind === "working";
 
-  async function onFile(file: File) {
+  const onProgressWarning = useCallback((message: string) => {
+    setProgressWarning(message);
+  }, []);
+
+  useEffect(() => {
+    void fetch("/samples/manifest.json")
+      .then((response) => response.json())
+      .then((data: { samples?: SampleBook[] }) => {
+        setSamples(data.samples ?? []);
+        setUserId(getAnonymousUserId());
+      })
+      .catch(() => {
+        setSamples([]);
+        setUserId(getAnonymousUserId());
+      });
+  }, []);
+
+  function resetBookState() {
     setSummary("");
     setAudio(null);
     setQuestions(null);
@@ -69,6 +95,11 @@ export function HomeApp() {
     setTextLength(undefined);
     setPageCount(undefined);
     setFileHash(undefined);
+    setShowReview(false);
+  }
+
+  async function onFile(file: File) {
+    resetBookState();
     setFileName(file.name);
     setStatus({ kind: "working", message: "Reading the PDF in your browser..." });
 
@@ -86,7 +117,7 @@ export function HomeApp() {
         setStatus({
           kind: "error",
           message:
-            "This PDF looks scanned or has no usable text. Document AI reading is coming soon. Please try a text PDF or a smaller file.",
+            "यह PDF स्कैन की हुई लगती है या उसमें पढ़ने लायक पाठ नहीं है। This PDF looks scanned or has no usable text. Please try a text PDF or a sample book.",
         });
         return;
       }
@@ -94,7 +125,7 @@ export function HomeApp() {
       if (extracted.text.length > MAX_BOOK_CHARS) {
         setStatus({
           kind: "error",
-          message: "This book is too long for the current limit. Please upload a shorter PDF.",
+          message: "यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.",
         });
         return;
       }
@@ -102,15 +133,11 @@ export function HomeApp() {
       setBookText(extracted.text);
       setStatus({ kind: "idle", message: "" });
     } catch {
-      setStatus({ kind: "error", message: "Could not read this PDF. Please try another file." });
+      setStatus({ kind: "error", message: "यह PDF पढ़ी नहीं जा सकी। Could not read this PDF. Please try another file." });
     }
   }
 
-  async function onSummarize() {
-    if (!bookText || !fileHash || !fileName) {
-      return;
-    }
-
+  async function runSummary(text: string, hash: string, title: string) {
     setSummary("");
     setAudio(null);
     setQuestions(null);
@@ -118,7 +145,7 @@ export function HomeApp() {
     setStatus({ kind: "working", message: "Checking for a saved summary..." });
 
     try {
-      const cacheResponse = await fetch(`/api/book-cache?hash=${encodeURIComponent(fileHash)}`);
+      const cacheResponse = await fetch(`/api/book-cache?hash=${encodeURIComponent(hash)}`);
       if (cacheResponse.ok) {
         const cached = (await cacheResponse.json()) as BookCacheResponse;
         if (cached.summary) {
@@ -127,7 +154,7 @@ export function HomeApp() {
             setQuestions(cached.questions);
           }
           if (cached.audioParts > 0) {
-            setAudio({ hash: fileHash, parts: cached.audioParts, cached: true });
+            setAudio({ hash, parts: cached.audioParts, cached: true });
           }
 
           if (cached.questions && cached.audioParts > 0) {
@@ -136,7 +163,7 @@ export function HomeApp() {
           }
 
           setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
-          await finishSummary(cached.summary, fileHash, fileName, {
+          await finishSummary(cached.summary, hash, title, {
             skipQuiz: Boolean(cached.questions),
             skipAudio: cached.audioParts > 0,
           });
@@ -145,7 +172,7 @@ export function HomeApp() {
       }
 
       setStatus({ kind: "working", message: "Writing the Hindi summary..." });
-      const plan = planSummaryChunks(bookText);
+      const plan = planSummaryChunks(text);
       if (plan.longChapter) {
         setChapterNote("This chapter is long, so it was summarized in parts.");
       }
@@ -162,8 +189,8 @@ export function HomeApp() {
         });
         const partial = await summarizeChunk({
           text: chunk,
-          fileHash,
-          title: fileName,
+          fileHash: hash,
+          title,
           mode: "chunk",
           final: isOnlyChunk,
         });
@@ -175,8 +202,8 @@ export function HomeApp() {
         setStatus({ kind: "working", message: "Combining the Hindi summary..." });
         finalSummary = await summarizeChunk({
           text: joinSummaries(partials),
-          fileHash,
-          title: fileName,
+          fileHash: hash,
+          title,
           mode: "combine",
           final: true,
         });
@@ -184,9 +211,40 @@ export function HomeApp() {
 
       setSummary(finalSummary);
       setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
-      await finishSummary(finalSummary, fileHash, fileName);
+      await finishSummary(finalSummary, hash, title);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not write the summary.";
+      const message = error instanceof Error ? error.message : "सारांश नहीं लिखा जा सका। Could not write the summary.";
+      setStatus({ kind: "error", message });
+    }
+  }
+
+  async function onSummarize() {
+    if (!bookText || !fileHash || !fileName) {
+      return;
+    }
+    await runSummary(bookText, fileHash, fileName);
+  }
+
+  async function onSample(sample: SampleBook) {
+    resetBookState();
+    setFileName(sample.title);
+    setStatus({ kind: "working", message: "Loading the sample book..." });
+    try {
+      const response = await fetch(sample.file);
+      if (!response.ok) {
+        throw new Error("नमूना किताब नहीं खुल सकी। Could not load the sample book.");
+      }
+      const text = (await response.text()).trim();
+      if (!text) {
+        throw new Error("नमूना किताब खाली है। The sample book is empty.");
+      }
+      const hash = await sha256PrefixFromText(text);
+      setBookText(text);
+      setFileHash(hash);
+      setTextLength(text.length);
+      await runSummary(text, hash, sample.title);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "नमूना किताब नहीं चल सकी। Could not start the sample book.";
       setStatus({ kind: "error", message });
     }
   }
@@ -232,7 +290,7 @@ export function HomeApp() {
           quizError = await readError(quizResponse);
         }
       } catch {
-        quizError = "Could not load the quiz.";
+        quizError = "क्विज़ नहीं खुल सकी। Could not load the quiz.";
       }
     }
 
@@ -241,8 +299,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizError
-          ? `Summary is ready. Audio could not be made: ${audioError} Quiz could not be made: ${quizError}`
-          : `Summary is ready. Audio could not be made: ${audioError}`,
+          ? `सारांश तैयार है। Audio could not be made: ${audioError} Quiz could not be made: ${quizError}`
+          : `सारांश तैयार है। Audio could not be made: ${audioError}`,
       });
       return;
     }
@@ -255,7 +313,7 @@ export function HomeApp() {
     setStatus({
       kind: "ok",
       message: quizError
-        ? `Summary and audio are ready. Quiz could not be made: ${quizError}`
+        ? `सारांश और ऑडियो तैयार हैं। Quiz could not be made: ${quizError}`
         : "Summary, audio, and quiz are ready.",
     });
   }
@@ -266,13 +324,30 @@ export function HomeApp() {
         <p className="eyebrow">Read more books</p>
         <h1>Pustak Saathi</h1>
         <p className="lede">
-          Upload a PDF, get a short Hindi summary, listen to it, and try a short quiz. Voice answers
-          and review come next.
+          Upload a PDF or try a sample book, get a short Hindi summary, listen to it, take a quiz, and
+          ask the book a question.
         </p>
       </header>
 
       <section className="card stack">
         <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
+
+        <div className="actions">
+          {samples.map((sample) => (
+            <button
+              key={sample.id}
+              className="button secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => void onSample(sample)}
+            >
+              Try a sample book: {sample.title}
+            </button>
+          ))}
+          <button className="button secondary" type="button" disabled={busy} onClick={() => setShowReview((value) => !value)}>
+            Review Missed Questions
+          </button>
+        </div>
 
         {textLength !== undefined ? (
           <p className="meta">
@@ -282,7 +357,7 @@ export function HomeApp() {
         ) : null}
 
         <div className="actions">
-          <button className="button" type="button" disabled={busy || !bookText} onClick={onSummarize}>
+          <button className="button" type="button" disabled={busy || !bookText} onClick={() => void onSummarize()}>
             Get Hindi summary
           </button>
         </div>
@@ -292,6 +367,10 @@ export function HomeApp() {
             {status.message}
           </p>
         ) : null}
+
+        {progressWarning ? <p className="status">{progressWarning}</p> : null}
+
+        {showReview && userId ? <ReviewMissed userId={userId} onProgressWarning={onProgressWarning} /> : null}
 
         {summary ? (
           <div className="stack">
@@ -303,11 +382,23 @@ export function HomeApp() {
 
         {audio ? <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} /> : null}
 
-        {questions ? <QuizCard key={fileHash ?? "quiz"} questions={questions} /> : null}
+        {questions && fileName && userId ? (
+          <QuizCard
+            key={fileHash ?? "quiz"}
+            questions={questions}
+            book={fileName}
+            userId={userId}
+            onProgressWarning={onProgressWarning}
+          />
+        ) : null}
+
+        {summary && bookText && fileHash && fileName ? (
+          <AskPanel fileHash={fileHash} bookText={bookText} title={fileName} />
+        ) : null}
       </section>
 
       <p className="footer-note">
-        Summaries use Sarvam 105B. Audio uses Bulbul. The API key stays on the server.
+        Summaries use Sarvam 105B. Audio uses Bulbul. Voice uses Saaras. The API key stays on the server.
       </p>
     </main>
   );

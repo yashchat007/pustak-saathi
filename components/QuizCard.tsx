@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { MicButton } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
 
 type QuizCardProps = {
   questions: QuizQuestion[];
+  book: string;
+  userId: string;
+  onProgressWarning: (message: string) => void;
 };
 
 function verdictLabel(verdict: GradeVerdict): string {
@@ -30,13 +34,13 @@ function scoreFor(verdict: GradeVerdict): number {
 async function readError(response: Response): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "Something went wrong.";
+    return data.error ?? "उत्तर जाँचा नहीं जा सका। Could not check the answer.";
   } catch {
-    return "Something went wrong.";
+    return "उत्तर जाँचा नहीं जा सका। Could not check the answer.";
   }
 }
 
-export function QuizCard({ questions }: QuizCardProps) {
+export function QuizCard({ questions, book, userId, onProgressWarning }: QuizCardProps) {
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
   const [verdict, setVerdict] = useState<GradeVerdict | null>(null);
@@ -46,6 +50,55 @@ export function QuizCard({ questions }: QuizCardProps) {
   const [error, setError] = useState("");
 
   const current = questions[index];
+
+  async function saveProgress(finalScore: number) {
+    if (!userId) {
+      return;
+    }
+    try {
+      const response = await fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          book,
+          score: finalScore,
+          total: questions.length,
+        }),
+      });
+      const data = (await response.json()) as { stored?: boolean };
+      if (!response.ok || data.stored === false) {
+        onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
+      }
+    } catch {
+      onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
+    }
+  }
+
+  async function saveMissed(question: QuizQuestion, userAnswer: string) {
+    if (!userId) {
+      return;
+    }
+    try {
+      const response = await fetch("/api/missed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: userId,
+          book,
+          question: question.question,
+          expected_answer: question.expected_answer,
+          user_answer: userAnswer,
+        }),
+      });
+      const data = (await response.json()) as { stored?: boolean };
+      if (!response.ok || data.stored === false) {
+        onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+      }
+    } catch {
+      onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+    }
+  }
 
   async function onCheck() {
     if (!current || !answer.trim() || busy || verdict) {
@@ -68,9 +121,13 @@ export function QuizCard({ questions }: QuizCardProps) {
       }
       const data = (await response.json()) as GradeResponse;
       setVerdict(data.verdict);
-      setScore((value) => value + scoreFor(data.verdict));
+      const nextScore = score + scoreFor(data.verdict);
+      setScore(nextScore);
+      if (data.verdict === "wrong") {
+        await saveMissed(current, answer.trim());
+      }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not check the answer.");
+      setError(caught instanceof Error ? caught.message : "उत्तर जाँचा नहीं जा सका। Could not check the answer.");
     } finally {
       setBusy(false);
     }
@@ -82,6 +139,7 @@ export function QuizCard({ questions }: QuizCardProps) {
     }
     if (index >= questions.length - 1) {
       setDone(true);
+      void saveProgress(score);
       return;
     }
     setIndex((value) => value + 1);
@@ -115,13 +173,20 @@ export function QuizCard({ questions }: QuizCardProps) {
       <label className="quiz-label" htmlFor="quiz-answer">
         आपका उत्तर
       </label>
-      <input
-        id="quiz-answer"
-        className="quiz-input"
-        value={answer}
-        disabled={busy || Boolean(verdict)}
-        onChange={(event) => setAnswer(event.target.value)}
-      />
+      <div className="answer-row">
+        <input
+          id="quiz-answer"
+          className="quiz-input"
+          value={answer}
+          disabled={busy || Boolean(verdict)}
+          onChange={(event) => setAnswer(event.target.value)}
+        />
+        <MicButton
+          disabled={busy || Boolean(verdict)}
+          onTranscript={(text) => setAnswer(text)}
+          onError={setError}
+        />
+      </div>
       {error ? <p className="status error">{error}</p> : null}
       {verdict ? <p className="status ok">{verdictLabel(verdict)}</p> : null}
       <div className="actions">

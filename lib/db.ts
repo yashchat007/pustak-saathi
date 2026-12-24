@@ -43,6 +43,21 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count         INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (bucket, window_start)
 );
+
+CREATE TABLE IF NOT EXISTS book_chunks (
+  file_hash     TEXT NOT NULL,
+  chunk_index   INTEGER NOT NULL,
+  text          TEXT NOT NULL,
+  PRIMARY KEY (file_hash, chunk_index)
+);
+
+DO $$
+BEGIN
+  ALTER TABLE progress ALTER COLUMN score TYPE NUMERIC USING score::numeric;
+EXCEPTION
+  WHEN others THEN
+    NULL;
+END $$;
 `;
 
 type GlobalDb = {

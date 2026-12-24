@@ -41,7 +41,7 @@ export async function extractPdfText(file: File): Promise<PdfExtractResult> {
       .replace(/\s+/g, " ")
       .trim();
     if (pageText) {
-      pages.push(pageText);
+      pages.push(`[Page ${pageNumber}] ${pageText}`);
     }
   }
 

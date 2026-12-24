@@ -1,1 +1,1 @@
-Sample books will be added in a later stage.
+Short public-domain sample books for Pustak Saathi.

@@ -194,6 +194,28 @@ button {
   font-size: 1.15rem;
 }
 
+.answer-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.answer-row .quiz-input {
+  flex: 1;
+}
+
+.quote {
+  font-family: var(--font-hindi), var(--font-body), sans-serif;
+  color: var(--ink-soft);
+  border-left: 3px solid var(--rule);
+  padding-left: 12px;
+}
+
+.review-item {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
 .footer-note {
   margin-top: 22px;
   color: var(--ink-soft);
