@@ -67,10 +67,19 @@ export function ReviewMissed({ userId, onProgressWarning }: ReviewMissedProps) {
         }
         const data = (await response.json()) as { items: MissedQuestion[]; stored: boolean };
         if (!cancelled) {
+          const seen = new Set<string>();
           setItems(
             data.items
               .filter((item) => !item.fixed)
-              .map((item) => ({ ...item, id: Number(item.id) })),
+              .map((item) => ({ ...item, id: Number(item.id) }))
+              .filter((item) => {
+                const key = `${item.book}::${item.question}`;
+                if (seen.has(key)) {
+                  return false;
+                }
+                seen.add(key);
+                return true;
+              }),
           );
           if (!data.stored) {
             onProgressWarning("समीक्षा इस सत्र की याद से चल रही है। Review is using in-page memory because the database is unavailable.");

@@ -45,3 +45,7 @@ export function saveMemoryQuiz(fileHash: string, questions: QuizQuestion[]): voi
 export function getMemoryQuiz(fileHash: string): QuizQuestion[] | null {
   return books().get(fileHash)?.questions ?? null;
 }
+
+export function resetMemoryCacheForTests(): void {
+  globalMemory.__pustakMemory = { books: new Map() };
+}

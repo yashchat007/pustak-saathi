@@ -5,13 +5,82 @@ import { safeJsonParse } from "./text-utils";
 const GRADE_SYSTEM =
   'Grade the student answer. Return JSON only: {"verdict":"correct"} or {"verdict":"partly"} or {"verdict":"wrong"}. Use correct when the main idea matches, in any language or Hinglish transliteration. Use partly when the answer gets some of the key idea right but is incomplete or vague, for example "koi shaadi hogi" for "Mrs. Bennet hopes Mr. Bingley will marry one of her daughters". Use wrong when the answer misses the idea or contradicts it.';
 
+export function normalizeGradeText(value: string): string {
+  return value
+    .trim()
+    .replace(/[?？।.!,:;]+$/g, "")
+    .trim()
+    .toLowerCase();
+}
+
 export function answersMatchExactly(expected: string, answer: string): boolean {
-  return expected.trim() === answer.trim() && expected.trim().length > 0;
+  const left = normalizeGradeText(expected);
+  const right = normalizeGradeText(answer);
+  return left.length > 0 && left === right;
+}
+
+function contentTokens(value: string): string[] {
+  return normalizeGradeText(value)
+    .split(/[^\p{L}\p{N}\p{M}]+/u)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 3 && !STOPWORDS.has(token));
+}
+
+const STOPWORDS = new Set([
+  "और",
+  "एक",
+  "यह",
+  "वह",
+  "क्या",
+  "है",
+  "हैं",
+  "कोई",
+  "होगी",
+  "होगा",
+  "the",
+  "and",
+  "for",
+]);
+
+const IDEA_ALIASES: Record<string, string[]> = {
+  शादी: ["शादी", "विवाह", "shaadi", "shadi", "marriage", "marry", "wife", "पत्नी"],
+  विवाह: ["शादी", "विवाह", "shaadi", "shadi", "marriage", "marry"],
+  shaadi: ["शादी", "विवाह", "shaadi", "marriage"],
+};
+
+export function answerCapturesPartOfIdea(expected: string, answer: string): boolean {
+  const expectedTokens = contentTokens(expected);
+  const answerTokens = contentTokens(answer);
+  if (expectedTokens.length === 0 || answerTokens.length === 0) {
+    return false;
+  }
+  const expectedSet = new Set(expectedTokens);
+  for (const token of answerTokens) {
+    if (expectedSet.has(token)) {
+      return true;
+    }
+    const aliases = IDEA_ALIASES[token] ?? [];
+    if (aliases.some((alias) => expectedSet.has(alias) || expectedTokens.some((item) => item.includes(alias)))) {
+      return true;
+    }
+  }
+  const expectedText = normalizeGradeText(expected);
+  return answerTokens.some((token) => token.length >= 3 && expectedText.includes(token));
 }
 
 export function parseGradeVerdict(value: unknown): GradeVerdict | null {
-  if (value === "correct" || value === "partly" || value === "wrong") {
-    return value;
+  if (typeof value !== "string") {
+    return null;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "correct" || normalized === "सही") {
+    return "correct";
+  }
+  if (normalized === "partly" || normalized === "partial" || normalized === "आंशिक") {
+    return "partly";
+  }
+  if (normalized === "wrong" || normalized === "incorrect" || normalized === "गलत") {
+    return "wrong";
   }
   return null;
 }
@@ -31,7 +100,7 @@ export function parseGradeJson(raw: string): GradeVerdict | null {
 async function gradeWithSarvam105b(request: GradeRequest): Promise<GradeVerdict> {
   const raw = await createHindiChatCompletion({
     system: GRADE_SYSTEM,
-    user: `Question: ${request.question}\nExpected: ${request.expected}\nAnswer: ${request.answer}`,
+    user: `Question: ${request.question}\nExpected: ${normalizeGradeText(request.expected)}\nAnswer: ${normalizeGradeText(request.answer)}`,
     maxTokens: 80,
     jsonObject: true,
     errorMessage: "Could not grade the answer.",
@@ -43,24 +112,45 @@ async function gradeWithSarvam105b(request: GradeRequest): Promise<GradeVerdict>
   return verdict;
 }
 
+function softenWrongVerdict(request: GradeRequest, verdict: GradeVerdict): GradeVerdict {
+  if (verdict === "wrong" && answerCapturesPartOfIdea(request.expected, request.answer)) {
+    return "partly";
+  }
+  return verdict;
+}
+
 export async function gradeAnswer(request: GradeRequest): Promise<GradeResponse> {
-  if (answersMatchExactly(request.expected, request.answer)) {
+  const normalized = {
+    ...request,
+    expected: normalizeGradeText(request.expected) || request.expected.trim(),
+    answer: normalizeGradeText(request.answer) || request.answer.trim(),
+  };
+
+  if (answersMatchExactly(normalized.expected, normalized.answer)) {
     return { verdict: "correct" };
   }
 
   try {
     const prismChoice = await gradeWithPrism({
-      question: request.question,
-      expected: request.expected,
-      answer: request.answer,
+      question: normalized.question,
+      expected: normalized.expected,
+      answer: normalized.answer,
     });
     const verdict = parseGradeVerdict(prismChoice);
-    if (verdict) {
+    if (verdict && verdict !== "wrong") {
       return { verdict };
+    }
+    if (verdict === "wrong") {
+      try {
+        const fallback = await gradeWithSarvam105b(normalized);
+        return { verdict: softenWrongVerdict(normalized, fallback === "wrong" ? "wrong" : fallback) };
+      } catch {
+        return { verdict: softenWrongVerdict(normalized, "wrong") };
+      }
     }
   } catch {
     // Fall back to sarvam-105b when Prism is unavailable or returns a bad grade.
   }
 
-  return { verdict: await gradeWithSarvam105b(request) };
+  return { verdict: softenWrongVerdict(normalized, await gradeWithSarvam105b(normalized)) };
 }

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { answersMatchExactly, gradeAnswer, parseGradeJson } from "../lib/grade";
+import {
+  answerCapturesPartOfIdea,
+  answersMatchExactly,
+  gradeAnswer,
+  parseGradeJson,
+  parseGradeVerdict,
+} from "../lib/grade";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.SARVAM_API_KEY;
@@ -18,6 +24,17 @@ describe("answersMatchExactly", () => {
   it("matches after trimming", () => {
     assert.equal(answersMatchExactly("  राम  ", "राम"), true);
     assert.equal(answersMatchExactly("राम", "श्याम"), false);
+  });
+
+  it("ignores a trailing question mark", () => {
+    assert.equal(answersMatchExactly("राम", "राम?"), true);
+  });
+});
+
+describe("parseGradeVerdict", () => {
+  it("accepts mixed-case and Hindi labels", () => {
+    assert.equal(parseGradeVerdict("Partly"), "partly");
+    assert.equal(parseGradeVerdict("आंशिक"), "partly");
   });
 });
 
@@ -88,6 +105,42 @@ describe("gradeAnswer", () => {
       answer: "श्याम",
     });
     assert.deepEqual(result, { verdict: "wrong" });
+    assert.deepEqual(urls, [
+      "https://api.sarvam.ai/v2/systemone",
+      "https://api.sarvam.ai/v1/chat/completions",
+    ]);
+  });
+
+  it("returns partly when a Pride and Prejudice answer captures the marriage idea", async () => {
+    process.env.SARVAM_API_KEY = "test-key";
+    const urls: string[] = [];
+    globalThis.fetch = (async (input) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("/v2/systemone")) {
+        return new Response(JSON.stringify({ answers: { grade: { choice: "wrong" } } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"verdict":"wrong"}' } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const expected = "एक अमीर कुंवारे पुरुष को पत्नी की आवश्यकता होती है";
+    const answer = "कोई शादी होगी?";
+    assert.equal(answerCapturesPartOfIdea(expected, answer), true);
+
+    const result = await gradeAnswer({
+      question: "एक सर्वमान्य सत्य क्या माना जाता है?",
+      expected,
+      answer,
+    });
+    assert.deepEqual(result, { verdict: "partly" });
     assert.deepEqual(urls, [
       "https://api.sarvam.ai/v2/systemone",
       "https://api.sarvam.ai/v1/chat/completions",

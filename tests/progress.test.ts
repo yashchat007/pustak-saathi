@@ -8,11 +8,13 @@ import {
   saveMissedQuestion,
   saveProgress,
 } from "../lib/progress";
+import { resetDbForTests } from "../lib/db";
 import { validateProgressSaveRequest } from "../lib/validate";
 
 describe("progress memory fallback", () => {
   beforeEach(() => {
     resetProgressMemoryForTests();
+    resetDbForTests();
     delete process.env.DATABASE_URL;
     delete process.env.POSTGRES_URL;
     delete process.env.POSTGRES_PRISMA_URL;
@@ -29,6 +31,27 @@ describe("progress memory fallback", () => {
     assert.equal(saved.stored, false);
     const loaded = await loadProgress("user-1");
     assert.equal(loaded.records[0]?.score, 3.5);
+  });
+
+  it("does not store the same missed question twice", async () => {
+    const first = await saveMissedQuestion({
+      user_id: "user-1",
+      book: "ईदगाह",
+      question: "हामिद कौन है?",
+      expected_answer: "एक लड़का",
+      user_answer: "पता नहीं",
+    });
+    const second = await saveMissedQuestion({
+      user_id: "user-1",
+      book: "ईदगाह",
+      question: "हामिद कौन है?",
+      expected_answer: "एक लड़का",
+      user_answer: "एक बच्चा",
+    });
+    assert.equal(second.item.id, first.item.id);
+    const listed = await loadMissedQuestions("user-1");
+    assert.equal(listed.items.length, 1);
+    assert.equal(listed.items[0]?.user_answer, "एक बच्चा");
   });
 
   it("stores a missed question and marks it fixed", async () => {

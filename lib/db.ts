@@ -1,70 +1,73 @@
 import { Pool, type QueryResultRow } from "pg";
 
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS books_cache (
-  file_hash     TEXT PRIMARY KEY,
-  title         TEXT,
-  summary_hi    TEXT,
-  quiz_json     JSONB,
-  audio_parts   INTEGER NOT NULL DEFAULT 0,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS books_cache (
+    file_hash     TEXT PRIMARY KEY,
+    title         TEXT,
+    summary_hi    TEXT,
+    quiz_json     JSONB,
+    audio_parts   INTEGER NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS audio_parts (
+    file_hash     TEXT NOT NULL REFERENCES books_cache(file_hash) ON DELETE CASCADE,
+    part          INTEGER NOT NULL,
+    mp3           BYTEA NOT NULL,
+    PRIMARY KEY (file_hash, part)
+  )`,
+  `CREATE TABLE IF NOT EXISTS progress (
+    user_id       TEXT NOT NULL,
+    book          TEXT NOT NULL,
+    score         NUMERIC NOT NULL DEFAULT 0,
+    total         INTEGER NOT NULL DEFAULT 0,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, book)
+  )`,
+  `CREATE TABLE IF NOT EXISTS missed_questions (
+    id              BIGSERIAL PRIMARY KEY,
+    user_id         TEXT NOT NULL,
+    book            TEXT NOT NULL,
+    question        TEXT NOT NULL,
+    expected_answer TEXT,
+    user_answer     TEXT,
+    fixed           BOOLEAN NOT NULL DEFAULT false,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    bucket        TEXT NOT NULL,
+    window_start  TIMESTAMPTZ NOT NULL,
+    count         INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (bucket, window_start)
+  )`,
+  `CREATE TABLE IF NOT EXISTS book_chunks (
+    file_hash     TEXT NOT NULL,
+    chunk_index   INTEGER NOT NULL,
+    text          TEXT NOT NULL,
+    PRIMARY KEY (file_hash, chunk_index)
+  )`,
+  `ALTER TABLE progress ALTER COLUMN score TYPE NUMERIC USING score::numeric`,
+  `DELETE FROM missed_questions a
+   USING missed_questions b
+   WHERE a.id > b.id
+     AND a.user_id = b.user_id
+     AND a.book = b.book
+     AND a.question = b.question`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS missed_questions_user_book_question
+   ON missed_questions (user_id, book, question)`,
+];
 
-CREATE TABLE IF NOT EXISTS audio_parts (
-  file_hash     TEXT NOT NULL REFERENCES books_cache(file_hash) ON DELETE CASCADE,
-  part          INTEGER NOT NULL,
-  mp3           BYTEA NOT NULL,
-  PRIMARY KEY (file_hash, part)
-);
-
-CREATE TABLE IF NOT EXISTS progress (
-  user_id       TEXT NOT NULL,
-  book          TEXT NOT NULL,
-  score         INTEGER NOT NULL DEFAULT 0,
-  total         INTEGER NOT NULL DEFAULT 0,
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, book)
-);
-
-CREATE TABLE IF NOT EXISTS missed_questions (
-  id              BIGSERIAL PRIMARY KEY,
-  user_id         TEXT NOT NULL,
-  book            TEXT NOT NULL,
-  question        TEXT NOT NULL,
-  expected_answer TEXT,
-  user_answer     TEXT,
-  fixed           BOOLEAN NOT NULL DEFAULT false,
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE IF NOT EXISTS rate_limits (
-  bucket        TEXT NOT NULL,
-  window_start  TIMESTAMPTZ NOT NULL,
-  count         INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (bucket, window_start)
-);
-
-CREATE TABLE IF NOT EXISTS book_chunks (
-  file_hash     TEXT NOT NULL,
-  chunk_index   INTEGER NOT NULL,
-  text          TEXT NOT NULL,
-  PRIMARY KEY (file_hash, chunk_index)
-);
-
-DO $$
-BEGIN
-  ALTER TABLE progress ALTER COLUMN score TYPE NUMERIC USING score::numeric;
-EXCEPTION
-  WHEN others THEN
-    NULL;
-END $$;
-`;
+type Queryable = {
+  query: (text: string, params?: unknown[]) => Promise<{ rows: QueryResultRow[] }>;
+};
 
 type GlobalDb = {
   pool?: Pool;
   schemaReady?: Promise<boolean>;
   unavailable?: boolean;
+  testClient?: Queryable | null;
 };
+
+const missingUrlLog = globalThis as typeof globalThis & { __pustakDbMissingUrlLogged?: boolean };
 
 const globalDb = globalThis as typeof globalThis & { __pustakDb?: GlobalDb };
 
@@ -73,12 +76,27 @@ function dbState(): GlobalDb {
   return globalDb.__pustakDb;
 }
 
+function safeErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : error ? String(error) : "";
+  return raw.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[redacted]");
+}
+
+function logDb(message: string, error?: unknown): void {
+  const detail = safeErrorMessage(error);
+  if (detail) {
+    console.error(`[db] ${message}: ${detail}`);
+    return;
+  }
+  console.error(`[db] ${message}`);
+}
+
 export function readDatabaseUrl(): string {
   const candidates = [
     process.env.DATABASE_URL,
     process.env.POSTGRES_URL,
     process.env.POSTGRES_PRISMA_URL,
     process.env.DATABASE_URL_UNPOOLED,
+    process.env.POSTGRES_URL_NON_POOLING,
   ];
   for (const candidate of candidates) {
     const value = candidate?.trim() ?? "";
@@ -89,8 +107,11 @@ export function readDatabaseUrl(): string {
   return "";
 }
 
-function getPool(): Pool | null {
+function getPool(): Queryable | null {
   const state = dbState();
+  if (state.testClient) {
+    return state.testClient;
+  }
   if (state.unavailable) {
     return null;
   }
@@ -98,28 +119,46 @@ function getPool(): Pool | null {
   if (!connectionString) {
     return null;
   }
-  state.pool ??= new Pool({ connectionString, max: 5 });
+  state.pool ??= new Pool({
+    connectionString,
+    max: 5,
+    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false },
+  });
   return state.pool;
 }
 
 async function ensureSchema(): Promise<boolean> {
   const state = dbState();
-  if (state.unavailable) {
+  if (state.unavailable && !state.testClient) {
     return false;
   }
   const pool = getPool();
   if (!pool) {
+    if (!state.testClient && !readDatabaseUrl() && !missingUrlLog.__pustakDbMissingUrlLogged) {
+      missingUrlLog.__pustakDbMissingUrlLogged = true;
+      logDb("Postgres is unavailable because DATABASE_URL is not set");
+    }
     return false;
   }
 
   state.schemaReady ??= (async () => {
-    try {
-      await pool.query(SCHEMA_SQL);
-      return true;
-    } catch {
-      state.unavailable = true;
+    let created = 0;
+    for (const statement of SCHEMA_STATEMENTS) {
+      try {
+        await pool.query(statement);
+        created += 1;
+      } catch (error) {
+        logDb("Schema statement failed", error);
+      }
+    }
+    if (created === 0) {
+      if (!state.testClient) {
+        state.unavailable = true;
+      }
+      logDb("Schema setup failed for every statement");
       return false;
     }
+    return true;
   })();
 
   return state.schemaReady;
@@ -140,9 +179,25 @@ export async function query<T extends QueryResultRow>(
   }
 
   try {
-    const result = await pool.query<T>(text, params);
-    return result.rows;
-  } catch {
+    const result = await pool.query(text, params);
+    return result.rows as T[];
+  } catch (error) {
+    logDb("Query failed", error);
     return null;
   }
+}
+
+export function setDbClientForTests(client: Queryable | null): void {
+  const state = dbState();
+  state.testClient = client;
+  state.schemaReady = undefined;
+  state.unavailable = false;
+}
+
+export function resetDbForTests(): void {
+  const state = dbState();
+  state.testClient = null;
+  state.schemaReady = undefined;
+  state.unavailable = false;
+  state.pool = undefined;
 }

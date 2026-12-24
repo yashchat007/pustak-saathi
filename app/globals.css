@@ -205,6 +205,28 @@ button {
   align-items: center;
 }
 
+.mic-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 72px;
+}
+
+.mic-level {
+  width: 72px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--paper-deep);
+}
+
+.mic-level-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 60ms linear;
+}
+
 .answer-row .quiz-input {
   flex: 1;
 }
