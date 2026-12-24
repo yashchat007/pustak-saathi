@@ -1,0 +1,206 @@
+import {
+  FILE_HASH_PATTERN,
+  type GradeRequest,
+  type ProgressSaveRequest,
+  type QuizRequest,
+  type SummarizeMode,
+  type SummarizeRequest,
+  type TranslateRequest,
+  type TtsRequest,
+} from "./contracts";
+import { MAX_SUMMARIZE_CHARS, MAX_TTS_CHARS } from "./text-utils";
+
+export type ValidationOk<T> = { ok: true; value: T };
+export type ValidationErr = { ok: false; error: string };
+export type ValidationResult<T> = ValidationOk<T> | ValidationErr;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+export function isFileHash(value: string): boolean {
+  return FILE_HASH_PATTERN.test(value);
+}
+
+export function validateSummarizeRequest(body: unknown): ValidationResult<SummarizeRequest> {
+  if (!isRecord(body)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+
+  const text = readString(body.text)?.trim() ?? "";
+  if (!text) {
+    return { ok: false, error: "Book text is required." };
+  }
+  if (text.length > MAX_SUMMARIZE_CHARS) {
+    return {
+      ok: false,
+      error: `This request is too long. Send at most ${MAX_SUMMARIZE_CHARS} characters per summary call.`,
+    };
+  }
+
+  let mode: SummarizeMode = "chunk";
+  if (body.mode !== undefined) {
+    if (body.mode !== "chunk" && body.mode !== "combine") {
+      return { ok: false, error: "mode must be chunk or combine." };
+    }
+    mode = body.mode;
+  }
+
+  let fileHash: string | undefined;
+  if (body.fileHash !== undefined) {
+    const hash = readString(body.fileHash);
+    if (!hash || !isFileHash(hash)) {
+      return { ok: false, error: "fileHash must be a 12-character hex string." };
+    }
+    fileHash = hash;
+  }
+
+  let title: string | undefined;
+  if (body.title !== undefined) {
+    const rawTitle = readString(body.title)?.trim();
+    if (!rawTitle) {
+      return { ok: false, error: "title must be a non-empty string when provided." };
+    }
+    title = rawTitle.slice(0, 200);
+  }
+
+  let final = false;
+  if (body.final !== undefined) {
+    if (typeof body.final !== "boolean") {
+      return { ok: false, error: "final must be a boolean when provided." };
+    }
+    final = body.final;
+  }
+
+  return { ok: true, value: { text, mode, fileHash, title, final } };
+}
+
+export function validateTtsRequest(body: unknown): ValidationResult<TtsRequest> {
+  if (!isRecord(body)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+
+  const text = readString(body.text)?.trim() ?? "";
+  if (!text) {
+    return { ok: false, error: "Summary text is required." };
+  }
+  if (text.length > MAX_TTS_CHARS) {
+    return {
+      ok: false,
+      error: `Summary is too long for audio. Keep it under ${MAX_TTS_CHARS} characters.`,
+    };
+  }
+
+  const fileHash = readString(body.fileHash);
+  if (!fileHash || !isFileHash(fileHash)) {
+    return { ok: false, error: "fileHash must be a 12-character hex string." };
+  }
+
+  let title: string | undefined;
+  if (body.title !== undefined) {
+    const rawTitle = readString(body.title)?.trim();
+    if (!rawTitle) {
+      return { ok: false, error: "title must be a non-empty string when provided." };
+    }
+    title = rawTitle.slice(0, 200);
+  }
+
+  return { ok: true, value: { text, fileHash, title } };
+}
+
+export function validateAudioQuery(hash: string | null, part: string | null): ValidationResult<{
+  hash: string;
+  part: number;
+}> {
+  if (!hash || !isFileHash(hash)) {
+    return { ok: false, error: "hash must be a 12-character hex string." };
+  }
+  if (part === null || part === "") {
+    return { ok: false, error: "part is required." };
+  }
+  if (!/^\d+$/.test(part)) {
+    return { ok: false, error: "part must be a non-negative integer." };
+  }
+  const partNumber = Number(part);
+  if (!Number.isInteger(partNumber) || partNumber < 0 || partNumber > 50) {
+    return { ok: false, error: "part is out of range." };
+  }
+  return { ok: true, value: { hash, part: partNumber } };
+}
+
+export function validateQuizRequest(body: unknown): ValidationResult<QuizRequest> {
+  if (!isRecord(body)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+  const summary = readString(body.summary)?.trim() ?? "";
+  if (!summary) {
+    return { ok: false, error: "summary is required." };
+  }
+  const fileHash = readString(body.fileHash);
+  if (!fileHash || !isFileHash(fileHash)) {
+    return { ok: false, error: "fileHash must be a 12-character hex string." };
+  }
+  return { ok: true, value: { summary, fileHash } };
+}
+
+export function validateGradeRequest(body: unknown): ValidationResult<GradeRequest> {
+  if (!isRecord(body)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+  const question = readString(body.question)?.trim() ?? "";
+  const expected = readString(body.expected_answer)?.trim() ?? "";
+  const student = readString(body.student_answer)?.trim() ?? "";
+  if (!question || !expected || !student) {
+    return { ok: false, error: "question, expected_answer, and student_answer are required." };
+  }
+  return {
+    ok: true,
+    value: { question, expected_answer: expected, student_answer: student },
+  };
+}
+
+export function validateTranslateRequest(body: unknown): ValidationResult<TranslateRequest> {
+  if (!isRecord(body)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+  const text = readString(body.text)?.trim() ?? "";
+  if (!text) {
+    return { ok: false, error: "text is required." };
+  }
+  if (text.length > 1_000) {
+    return { ok: false, error: "Mayura accepts at most 1,000 characters per call." };
+  }
+  return { ok: true, value: { text } };
+}
+
+export function validateProgressSaveRequest(body: unknown): ValidationResult<ProgressSaveRequest> {
+  if (!isRecord(body)) {
+    return { ok: false, error: "Request body must be a JSON object." };
+  }
+  const userId = readString(body.user_id)?.trim() ?? "";
+  const book = readString(body.book)?.trim() ?? "";
+  if (!userId || !book) {
+    return { ok: false, error: "user_id and book are required." };
+  }
+  if (typeof body.score !== "number" || typeof body.total !== "number") {
+    return { ok: false, error: "score and total must be numbers." };
+  }
+  if (!Number.isInteger(body.score) || !Number.isInteger(body.total) || body.score < 0 || body.total < 0) {
+    return { ok: false, error: "score and total must be non-negative integers." };
+  }
+  return {
+    ok: true,
+    value: { user_id: userId, book, score: body.score, total: body.total },
+  };
+}
+
+export function validateDocLanguage(value: unknown): ValidationResult<"en-IN" | "hi-IN"> {
+  if (value === "en-IN" || value === "hi-IN") {
+    return { ok: true, value };
+  }
+  return { ok: false, error: "language must be en-IN or hi-IN." };
+}
