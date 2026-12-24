@@ -9,6 +9,7 @@ type MemoryBook = {
 
 type GlobalMemory = {
   books?: Map<string, MemoryBook>;
+  chunks?: Map<string, string>;
 };
 
 const globalMemory = globalThis as typeof globalThis & { __pustakMemory?: GlobalMemory };
@@ -70,6 +71,22 @@ export function getMemoryExtractedText(fileHash: string): string | null {
   return books().get(fileHash)?.extractedText ?? null;
 }
 
+function chunks(): Map<string, string> {
+  globalMemory.__pustakMemory ??= {};
+  globalMemory.__pustakMemory.chunks ??= new Map();
+  return globalMemory.__pustakMemory.chunks;
+}
+
+export function saveMemoryChunkSummary(chunkHash: string, summary: string): void {
+  if (!chunks().has(chunkHash)) {
+    chunks().set(chunkHash, summary);
+  }
+}
+
+export function getMemoryChunkSummary(chunkHash: string): string | null {
+  return chunks().get(chunkHash) ?? null;
+}
+
 export function resetMemoryCacheForTests(): void {
-  globalMemory.__pustakMemory = { books: new Map() };
+  globalMemory.__pustakMemory = { books: new Map(), chunks: new Map() };
 }

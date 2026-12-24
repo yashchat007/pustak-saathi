@@ -9,6 +9,7 @@ import {
   saveMemoryExtractedText,
 } from "./memory-cache";
 import { parseQuizValue } from "./quiz";
+import { normalizePageMarkers } from "./text-utils";
 
 export async function lookupBookCache(fileHash: string): Promise<BookCacheResponse> {
   const cached = await getCachedBook(fileHash);
@@ -19,7 +20,8 @@ export async function lookupBookCache(fileHash: string): Promise<BookCacheRespon
     (cached?.audio_parts && cached.audio_parts > 0 ? cached.audio_parts : null) ??
     getMemoryAudioPartCount(fileHash) ??
     0;
-  const extractedText = cached?.extracted_text?.trim() || getMemoryExtractedText(fileHash);
+  const rawExtracted = cached?.extracted_text?.trim() || getMemoryExtractedText(fileHash);
+  const extractedText = rawExtracted ? normalizePageMarkers(rawExtracted) : null;
 
   return {
     summary: summary || null,

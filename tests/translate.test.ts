@@ -78,6 +78,8 @@ function sameOrigin(url: string, init?: RequestInit): Request {
     ...init,
     headers: {
       "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
+      host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.50",
       ...(init?.headers ?? {}),
     },

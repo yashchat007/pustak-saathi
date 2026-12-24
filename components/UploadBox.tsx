@@ -12,10 +12,10 @@ export function UploadBox({ disabled, fileName, onFile }: UploadBoxProps) {
       <strong>Upload a PDF book</strong>
       <span>The browser reads the text first. Scanned PDFs up to about 4 MB and 20 pages can be read with Document AI.</span>
       <input
+        className="file-input"
         type="file"
         accept="application/pdf,.pdf"
         disabled={disabled}
-        hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) {

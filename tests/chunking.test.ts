@@ -6,6 +6,9 @@ import {
   isChapterHeading,
   isTextUsable,
   joinSummaries,
+  groupCombineBatches,
+  normalizePageMarkers,
+  packNeighbouringChapters,
   planSummaryChunks,
   splitForMayura,
   splitSentences,
@@ -121,5 +124,36 @@ describe("chapter detection", () => {
     for (const chunk of plan.chunks) {
       assert.ok(chunk.length <= 80);
     }
+  });
+
+  it("groups neighbouring short chapters into 12,000-character chunks", () => {
+    const chapters = Array.from({ length: 40 }, (_, index) => `Chapter ${index + 1}\n${"Short chapter text. ".repeat(8)}`);
+    const packed = packNeighbouringChapters(chapters, 12_000);
+    assert.ok(packed.length < 40);
+    assert.ok(packed.length >= 1);
+    for (const chunk of packed) {
+      assert.ok(chunk.length <= 12_000);
+    }
+    const plan = planSummaryChunks(chapters.join("\n"), 12_000);
+    assert.equal(plan.usedChapters, true);
+    assert.ok(plan.chunks.length < 40);
+  });
+});
+
+describe("combine batches and page markers", () => {
+  it("splits joined partials that exceed the 24,000-character combine limit", () => {
+    const parts = Array.from({ length: 20 }, (_, index) => `${"partial summary ".repeat(90)}${index}`);
+    const batches = groupCombineBatches(parts, 24_000);
+    assert.ok(batches.length >= 2);
+    for (const batch of batches) {
+      assert.ok(batch.join("\n\n").length <= 24_000);
+    }
+  });
+
+  it("normalizes old saved page markers onto their own line", () => {
+    const text = "[Page 1] Chapter 1\nThe library opened.\n[Page 2] Chapter 2\nThe children arrived.";
+    const normalized = normalizePageMarkers(text);
+    assert.match(normalized, /\[Page 1\]\nChapter 1/);
+    assert.match(normalized, /\[Page 2\]\nChapter 2/);
   });
 });

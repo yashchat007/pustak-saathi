@@ -166,26 +166,81 @@ export type SummaryChunkPlan = {
   usedChapters: boolean;
 };
 
+export function packNeighbouringChapters(chapters: string[], maxChars: number): string[] {
+  const packed: string[] = [];
+  let current = "";
+
+  const pushCurrent = () => {
+    if (current) {
+      packed.push(current);
+      current = "";
+    }
+  };
+
+  for (const chapter of chapters) {
+    if (chapter.length > maxChars) {
+      pushCurrent();
+      packed.push(...chunkText(chapter, maxChars));
+      continue;
+    }
+    const joined = current ? `${current}\n\n${chapter}` : chapter;
+    if (joined.length <= maxChars) {
+      current = joined;
+    } else {
+      pushCurrent();
+      current = chapter;
+    }
+  }
+
+  pushCurrent();
+  return packed;
+}
+
+export function groupCombineBatches(parts: string[], maxChars: number): string[][] {
+  const batches: string[][] = [];
+  let current: string[] = [];
+
+  for (const part of parts) {
+    const candidate = joinSummaries([...current, part]);
+    if (current.length > 0 && candidate.length > maxChars) {
+      batches.push(current);
+      current = [part];
+    } else {
+      current.push(part);
+    }
+  }
+
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
+}
+
+export function normalizePageMarkers(text: string): string {
+  return text.replace(/\[Page (\d+)\][ \t]+/g, "[Page $1]\n");
+}
+
 export function planSummaryChunks(text: string, maxChars = SUMMARY_CHUNK_CHARS): SummaryChunkPlan {
-  const chapters = detectChapters(text);
+  const normalized = normalizePageMarkers(text);
+  const chapters = detectChapters(normalized);
   if (chapters.length < 2) {
     return {
-      chunks: chunkText(text, maxChars),
+      chunks: chunkText(normalized, maxChars),
       longChapter: false,
       usedChapters: false,
     };
   }
 
-  const chunks: string[] = [];
   let longChapter = false;
   for (const chapter of chapters) {
     if (chapter.length > maxChars) {
       longChapter = true;
-      chunks.push(...chunkText(chapter, maxChars));
-    } else {
-      chunks.push(chapter);
     }
   }
 
-  return { chunks, longChapter, usedChapters: true };
+  return {
+    chunks: packNeighbouringChapters(chapters, maxChars),
+    longChapter,
+    usedChapters: true,
+  };
 }

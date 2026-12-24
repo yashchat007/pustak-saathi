@@ -12,6 +12,8 @@ function sameOrigin(url: string, init?: RequestInit): Request {
     ...init,
     headers: {
       "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
+      host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.60",
       ...(init?.headers ?? {}),
     },
@@ -117,6 +119,7 @@ describe("document AI routes", () => {
       const form = init?.body;
       assert.ok(form instanceof FormData);
       assert.equal(form.get("model"), "sarvam-vision-v1");
+      assert.equal(form.get("language"), "hi-IN");
       return new Response(JSON.stringify({ job_id: "job_abc12345", status: "pending" }), {
         status: 201,
         headers: { "Content-Type": "application/json" },

@@ -18,6 +18,24 @@ export async function getCachedBook(fileHash: string): Promise<CachedBook | null
   return rows?.[0] ?? null;
 }
 
+export async function getCachedChunkSummary(chunkHash: string): Promise<string | null> {
+  const rows = await query<{ summary: string }>(
+    "SELECT summary FROM chunk_summaries WHERE chunk_hash = $1",
+    [chunkHash],
+  );
+  return rows?.[0]?.summary?.trim() || null;
+}
+
+export async function saveChunkSummary(chunkHash: string, summary: string): Promise<void> {
+  await query(
+    `INSERT INTO chunk_summaries (chunk_hash, summary)
+     VALUES ($1, $2)
+     ON CONFLICT (chunk_hash) DO UPDATE
+     SET summary = COALESCE(chunk_summaries.summary, EXCLUDED.summary)`,
+    [chunkHash, summary],
+  );
+}
+
 export async function saveExtractedText(fileHash: string, extractedText: string): Promise<void> {
   await query(
     `INSERT INTO books_cache (file_hash, extracted_text)

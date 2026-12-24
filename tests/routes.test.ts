@@ -12,6 +12,8 @@ function sameOrigin(url: string, init?: RequestInit): Request {
     ...init,
     headers: {
       "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
+      host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.40",
       ...(init?.headers ?? {}),
     },
@@ -42,7 +44,7 @@ describe("new routes", () => {
 
   it("saves progress through the progress route", async () => {
     const save = await progressPost(
-      new Request("http://127.0.0.1/api/progress", {
+      sameOrigin("http://127.0.0.1/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -54,7 +56,7 @@ describe("new routes", () => {
       }),
     );
     assert.equal(save.status, 200);
-    const load = await progressGet(new Request("http://127.0.0.1/api/progress?user_id=route-user"));
+    const load = await progressGet(sameOrigin("http://127.0.0.1/api/progress?user_id=route-user"));
     assert.equal(load.status, 200);
     const data = (await load.json()) as { records: Array<{ score: number }> };
     assert.equal(data.records[0]?.score, 4);
@@ -70,7 +72,7 @@ describe("new routes", () => {
       user_answer: "पता नहीं",
     });
     const response = await missedPost(
-      new Request("http://127.0.0.1/api/missed", {
+      sameOrigin("http://127.0.0.1/api/missed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

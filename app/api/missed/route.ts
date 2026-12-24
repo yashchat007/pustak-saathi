@@ -1,11 +1,16 @@
 import { jsonError, readJsonBody } from "@/lib/http";
 import { loadMissedQuestions, markMissedFixed, saveMissedQuestion } from "@/lib/progress";
+import { requireSameAppRequest } from "@/lib/rate-limit";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
+  }
   const userId = new URL(request.url).searchParams.get("user_id")?.trim() ?? "";
   if (!userId) {
     return jsonError("user_id is required.", 400);
@@ -14,6 +19,10 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
+  }
   const body = await readJsonBody(request);
   if (!isRecord(body)) {
     return jsonError("Request body must be a JSON object.", 400);

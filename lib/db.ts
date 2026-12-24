@@ -56,6 +56,11 @@ const SCHEMA_STATEMENTS = [
    ON missed_questions (user_id, book, question)`,
   `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS summary_en TEXT`,
   `ALTER TABLE books_cache ADD COLUMN IF NOT EXISTS extracted_text TEXT`,
+  `CREATE TABLE IF NOT EXISTS chunk_summaries (
+    chunk_hash    TEXT PRIMARY KEY,
+    summary       TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
 ];
 
 type Queryable = {
@@ -70,6 +75,7 @@ type GlobalDb = {
   schemaRetryAt?: number;
   schemaRetryMs?: number;
   unavailable?: boolean;
+  poolErrorBound?: boolean;
   testClient?: Queryable | null;
 };
 
@@ -130,7 +136,20 @@ function getPool(): Queryable | null {
     max: 5,
     ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false },
   });
+  if (!state.poolErrorBound) {
+    state.pool.on("error", (error) => {
+      markDatabaseForRetry(error);
+    });
+    state.poolErrorBound = true;
+  }
   return state.pool;
+}
+
+export function markDatabaseForRetry(error?: unknown): void {
+  const state = dbState();
+  logDb("Postgres connection error", error);
+  state.schemaReady = undefined;
+  state.schemaRetryAt = Date.now() + (state.schemaRetryMs ?? SCHEMA_RETRY_MS);
 }
 
 async function ensureSchema(): Promise<boolean> {
@@ -216,4 +235,5 @@ export function resetDbForTests(): void {
   state.schemaRetryMs = undefined;
   state.unavailable = false;
   state.pool = undefined;
+  state.poolErrorBound = false;
 }

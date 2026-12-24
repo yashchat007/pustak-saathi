@@ -25,6 +25,8 @@ function sameOrigin(url: string, init?: RequestInit): Request {
     ...init,
     headers: {
       "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
+      host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.88",
       ...(init?.headers ?? {}),
     },
@@ -74,7 +76,7 @@ describe("mic start errors", () => {
 describe("missed route", () => {
   it("allows an empty user_answer", async () => {
     const response = await missedPost(
-      new Request("http://127.0.0.1/api/missed", {
+      sameOrigin("http://127.0.0.1/api/missed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -144,7 +146,7 @@ describe("extracted text cache", () => {
     assert.equal(response.status, 200);
     const body = (await response.json()) as { text?: string; cached?: boolean; job_id?: string };
     assert.equal(body.cached, true);
-    assert.equal(body.text, "[Page 1] सहेजा गया स्कैन पाठ");
+    assert.equal(body.text, "[Page 1]\nसहेजा गया स्कैन पाठ");
     assert.equal(body.job_id, undefined);
     assert.equal(fetchCalls, 0);
   });

@@ -45,19 +45,50 @@ function dayWindowStart(now = Date.now()): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+function firstHeaderValue(value: string | null): string {
+  return value?.split(",")[0]?.trim() ?? "";
+}
+
 export function clientKeyFromRequest(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  const raw = forwarded || realIp || "unknown";
+  const platformForwarded = firstHeaderValue(request.headers.get("x-vercel-forwarded-for"));
+  const realIp = request.headers.get("x-real-ip")?.trim() ?? "";
+  const forwarded = firstHeaderValue(request.headers.get("x-forwarded-for"));
+  const raw = platformForwarded || realIp || forwarded || "unknown";
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+}
+
+function requestHost(request: Request): string {
+  const host = request.headers.get("host")?.trim() || new URL(request.url).host;
+  return host.toLowerCase();
+}
+
+function headerHost(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    return new URL(value).host.toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 export function isSameAppRequest(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
-  if (!site) {
-    return true;
+  if (site && site !== "same-origin" && site !== "none") {
+    return false;
   }
-  return site === "same-origin" || site === "none";
+
+  const host = requestHost(request);
+  const origin = headerHost(request.headers.get("origin"));
+  if (origin) {
+    return origin === host;
+  }
+  const referer = headerHost(request.headers.get("referer"));
+  if (referer) {
+    return referer === host;
+  }
+  return false;
 }
 
 function hitMemory(bucket: string, limit: number, windowMs: number, now = Date.now()): boolean {

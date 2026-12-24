@@ -5,6 +5,7 @@ import { sha256PrefixFromBytes } from "./hash";
 import { jsonError } from "./http";
 import { consumePaidRouteQuota, requireSameAppRequest } from "./rate-limit";
 import { statusForSarvamError } from "./sarvam";
+import { validateDocLanguage } from "./validate";
 
 type JobHashes = {
   jobs?: Map<string, string>;
@@ -62,6 +63,12 @@ export async function handleDocStart(request: Request): Promise<Response> {
     return jsonError(valid.error, 400);
   }
 
+  const languageRaw = form.get("language");
+  const language = validateDocLanguage(typeof languageRaw === "string" && languageRaw ? languageRaw : "hi-IN");
+  if (!language.ok) {
+    return jsonError(language.error, 400);
+  }
+
   const fileHash = await sha256PrefixFromBytes(bytes);
   const cachedText = await lookupExtractedText(fileHash);
   if (cachedText) {
@@ -79,6 +86,7 @@ export async function handleDocStart(request: Request): Promise<Response> {
       bytes,
       filename: file.name || "book.pdf",
       mimeType: file.type || "application/pdf",
+      language: language.value,
     });
     if (started.job_id) {
       rememberDocJobHash(started.job_id, fileHash);

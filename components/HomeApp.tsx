@@ -25,7 +25,14 @@ import {
   SCANNED_PDF_TOO_BIG,
   scannedPdfFitsLimits,
 } from "@/lib/pdf-client";
-import { joinSummaries, MAX_BOOK_CHARS, planSummaryChunks } from "@/lib/text-utils";
+import {
+  groupCombineBatches,
+  joinSummaries,
+  MAX_BOOK_CHARS,
+  MAX_SUMMARIZE_CHARS,
+  normalizePageMarkers,
+  planSummaryChunks,
+} from "@/lib/text-utils";
 import { getAnonymousUserId } from "@/lib/user-id";
 
 type Status = {
@@ -80,6 +87,7 @@ export function HomeApp() {
   const [showEnglish, setShowEnglish] = useState(false);
   const [translateStatus, setTranslateStatus] = useState<Status>({ kind: "idle", message: "" });
   const [reviewTick, setReviewTick] = useState(0);
+  const [bookLanguage, setBookLanguage] = useState<"hi-IN" | "en-IN">("hi-IN");
   const busy = status.kind === "working" || translateStatus.kind === "working";
 
   const bumpReview = useCallback(() => {
@@ -181,6 +189,7 @@ export function HomeApp() {
     const form = new FormData();
     form.append("file", file, file.name || "book.pdf");
     form.append("pageCount", String(pageCount));
+    form.append("language", bookLanguage);
     const startResponse = await fetch("/api/doc", { method: "POST", body: form });
     if (!startResponse.ok) {
       throw new Error(await readError(startResponse));
@@ -225,7 +234,12 @@ export function HomeApp() {
 
       const cached = await loadCachedBook(hashed.fileHash);
       if (cached?.summary) {
-        applyCachedBook(cached, hashed.fileHash);
+        applyCachedBook(
+          cached.extractedText
+            ? { ...cached, extractedText: normalizePageMarkers(cached.extractedText) }
+            : cached,
+          hashed.fileHash,
+        );
         if (!cached.extractedText) {
           const extracted = await extractPdfText(file, hashed);
           setPageCount(extracted.pageCount);
@@ -244,8 +258,16 @@ export function HomeApp() {
       }
 
       if (cached?.extractedText) {
-        setBookText(cached.extractedText);
-        setTextLength(cached.extractedText.length);
+        const savedText = normalizePageMarkers(cached.extractedText);
+        if (savedText.length > MAX_BOOK_CHARS) {
+          setStatus({
+            kind: "error",
+            message: "यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.",
+          });
+          return;
+        }
+        setBookText(savedText);
+        setTextLength(savedText.length);
         setStatus({ kind: "idle", message: "" });
         return;
       }
@@ -351,13 +373,44 @@ export function HomeApp() {
       let finalSummary = partials[0] ?? "";
       if (partials.length > 1) {
         setStatus({ kind: "working", message: "Combining the Hindi summary..." });
-        finalSummary = await summarizeChunk({
-          text: joinSummaries(partials),
-          fileHash: hash,
-          title,
-          mode: "combine",
-          final: true,
-        });
+        let level = partials;
+        while (level.length > 1) {
+          const joined = joinSummaries(level);
+          if (joined.length <= MAX_SUMMARIZE_CHARS) {
+            finalSummary = await summarizeChunk({
+              text: joined,
+              fileHash: hash,
+              title,
+              mode: "combine",
+              final: true,
+            });
+            break;
+          }
+
+          const nextLevel: string[] = [];
+          for (const batch of groupCombineBatches(level, MAX_SUMMARIZE_CHARS)) {
+            if (batch.length === 1) {
+              nextLevel.push(batch[0] ?? "");
+              continue;
+            }
+            nextLevel.push(
+              await summarizeChunk({
+                text: joinSummaries(batch),
+                fileHash: hash,
+                title,
+                mode: "combine",
+                final: false,
+              }),
+            );
+          }
+          if (nextLevel.length >= level.length) {
+            throw new Error("सारांश नहीं लिखा जा सका। Could not write the summary.");
+          }
+          level = nextLevel.filter((part) => part.trim().length > 0);
+        }
+        if (level.length === 1) {
+          finalSummary = level[0] ?? finalSummary;
+        }
       }
 
       setSummary(finalSummary);
@@ -421,9 +474,12 @@ export function HomeApp() {
       if (!response.ok) {
         throw new Error("नमूना किताब नहीं खुल सकी। Could not load the sample book.");
       }
-      const text = (await response.text()).trim();
+      const text = normalizePageMarkers((await response.text()).trim());
       if (!text) {
         throw new Error("नमूना किताब खाली है। The sample book is empty.");
+      }
+      if (text.length > MAX_BOOK_CHARS) {
+        throw new Error("यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.");
       }
       const hash = await sha256PrefixFromText(text);
       setFileHash(hash);
@@ -524,6 +580,18 @@ export function HomeApp() {
 
       <section className="card stack">
         <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
+
+        <label className="language-choice">
+          Book language
+          <select
+            value={bookLanguage}
+            disabled={busy}
+            onChange={(event) => setBookLanguage(event.target.value === "en-IN" ? "en-IN" : "hi-IN")}
+          >
+            <option value="hi-IN">Hindi</option>
+            <option value="en-IN">English</option>
+          </select>
+        </label>
 
         <div className="actions">
           {samples.map((sample) => (
