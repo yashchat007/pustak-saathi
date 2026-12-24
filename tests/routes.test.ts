@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { POST as askPost } from "../app/api/ask/route";
+import { POST as missedPost } from "../app/api/missed/route";
 import { GET as progressGet, POST as progressPost } from "../app/api/progress/route";
 import { POST as transcribePost } from "../app/api/transcribe/route";
+import { resetProgressMemoryForTests, saveMissedQuestion } from "../lib/progress";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
@@ -56,5 +58,30 @@ describe("new routes", () => {
     assert.equal(load.status, 200);
     const data = (await load.json()) as { records: Array<{ score: number }> };
     assert.equal(data.records[0]?.score, 4);
+  });
+
+  it("accepts a numeric string id when marking a missed question fixed", async () => {
+    resetProgressMemoryForTests();
+    const saved = await saveMissedQuestion({
+      user_id: "fix-user",
+      book: "sample",
+      question: "हामिद कौन है?",
+      expected_answer: "एक लड़का",
+      user_answer: "पता नहीं",
+    });
+    const response = await missedPost(
+      new Request("http://127.0.0.1/api/missed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "fix",
+          user_id: "fix-user",
+          id: String(saved.item.id),
+        }),
+      }),
+    );
+    assert.equal(response.status, 200);
+    const data = (await response.json()) as { item: { fixed: boolean } | null };
+    assert.equal(data.item?.fixed, true);
   });
 });
