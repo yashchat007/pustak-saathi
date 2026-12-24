@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MicButton } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
+import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "@/lib/review-copy";
 
 type ReviewMissedProps = {
   userId: string;
@@ -138,7 +139,7 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
         const timer = window.setTimeout(() => {
           setItems((current) => current.filter((entry) => Number(entry.id) !== id));
           timersRef.current = timersRef.current.filter((entry) => entry !== timer);
-        }, 1500);
+        }, REVIEW_FIXED_DELAY_MS);
         timersRef.current.push(timer);
       } else {
         setNotes((current) => ({ ...current, [id]: data.verdict }));
@@ -178,7 +179,11 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
                 onError={setError}
               />
             </div>
-            {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
+            {verdict ? (
+              <p className={verdictClass(verdict)}>
+                {verdict === "correct" ? REVIEW_FIXED_MESSAGE : verdictLabel(verdict)}
+              </p>
+            ) : null}
             <button
               className="button"
               type="button"

@@ -680,6 +680,7 @@ export function HomeApp() {
       <p className="footer-note">
         Summaries use Sarvam 105B. Audio uses Bulbul. Voice uses Saaras. The API key stays on the server.
       </p>
+      <p className="powered-by">Powered by Sarvam AI</p>
     </main>
   );
 }

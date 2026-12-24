@@ -27,12 +27,14 @@ body {
   background:
     radial-gradient(circle at top left, rgba(140, 59, 42, 0.06), transparent 28%),
     linear-gradient(180deg, #f7f2ea 0%, var(--paper) 100%);
-  font-family: var(--font-body), "Segoe UI", sans-serif;
+  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
   line-height: 1.5;
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
 }
 
@@ -175,7 +177,7 @@ button {
 }
 
 .summary {
-  font-family: var(--font-hindi), var(--font-body), sans-serif;
+  font-family: var(--font-hindi), var(--font-devanagari), var(--font-body), sans-serif;
   font-size: 1.15rem;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -186,6 +188,7 @@ button {
   border-radius: 10px;
   background: var(--paper-deep);
   color: var(--ink);
+  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
 }
 
 .status.error {
@@ -214,7 +217,7 @@ button {
 }
 
 .quiz-question {
-  font-family: var(--font-hindi), var(--font-body), sans-serif;
+  font-family: var(--font-hindi), var(--font-devanagari), var(--font-body), sans-serif;
   font-size: 1.15rem;
   line-height: 1.7;
 }
@@ -222,6 +225,7 @@ button {
 .quiz-label {
   color: var(--ink-soft);
   font-size: 0.95rem;
+  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
 }
 
 .quiz-input {
@@ -270,7 +274,7 @@ button {
 }
 
 .quote {
-  font-family: var(--font-hindi), var(--font-body), sans-serif;
+  font-family: var(--font-hindi), var(--font-devanagari), var(--font-body), sans-serif;
   color: var(--ink-soft);
   border-left: 3px solid var(--rule);
   padding-left: 12px;
@@ -285,6 +289,12 @@ button {
   margin-top: 22px;
   color: var(--ink-soft);
   font-size: 0.92rem;
+}
+
+.powered-by {
+  margin-top: 8px;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
 }
 
 @media (max-width: 640px) {
