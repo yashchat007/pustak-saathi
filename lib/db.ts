@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS missed_questions (
   fixed           BOOLEAN NOT NULL DEFAULT false,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket        TEXT NOT NULL,
+  window_start  TIMESTAMPTZ NOT NULL,
+  count         INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (bucket, window_start)
+);
 `;
 
 type GlobalDb = {

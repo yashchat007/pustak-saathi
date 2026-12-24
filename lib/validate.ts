@@ -50,13 +50,9 @@ export function validateSummarizeRequest(body: unknown): ValidationResult<Summar
     mode = body.mode;
   }
 
-  let fileHash: string | undefined;
-  if (body.fileHash !== undefined) {
-    const hash = readString(body.fileHash);
-    if (!hash || !isFileHash(hash)) {
-      return { ok: false, error: "fileHash must be a 12-character hex string." };
-    }
-    fileHash = hash;
+  const fileHash = readString(body.fileHash);
+  if (!fileHash || !isFileHash(fileHash)) {
+    return { ok: false, error: "fileHash must be a 12-character hex string." };
   }
 
   let title: string | undefined;
