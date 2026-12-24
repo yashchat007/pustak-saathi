@@ -77,8 +77,8 @@ describe("validateGradeRequest", () => {
     assert.equal(
       validateGradeRequest({
         question: "Who?",
-        expected_answer: "Ram",
-        student_answer: "Ram",
+        expected: "Ram",
+        answer: "Ram",
       }).ok,
       true,
     );

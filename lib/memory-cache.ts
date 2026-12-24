@@ -1,0 +1,47 @@
+import type { QuizQuestion } from "./contracts";
+
+type MemoryBook = {
+  summary?: string;
+  questions?: QuizQuestion[];
+};
+
+type GlobalMemory = {
+  books?: Map<string, MemoryBook>;
+};
+
+const globalMemory = globalThis as typeof globalThis & { __pustakMemory?: GlobalMemory };
+
+function books(): Map<string, MemoryBook> {
+  globalMemory.__pustakMemory ??= {};
+  globalMemory.__pustakMemory.books ??= new Map();
+  return globalMemory.__pustakMemory.books;
+}
+
+function entry(fileHash: string): MemoryBook {
+  const store = books();
+  const current = store.get(fileHash) ?? {};
+  store.set(fileHash, current);
+  return current;
+}
+
+export function saveMemorySummary(fileHash: string, summary: string): void {
+  const current = entry(fileHash);
+  if (!current.summary) {
+    current.summary = summary;
+  }
+}
+
+export function getMemorySummary(fileHash: string): string | null {
+  return books().get(fileHash)?.summary ?? null;
+}
+
+export function saveMemoryQuiz(fileHash: string, questions: QuizQuestion[]): void {
+  const current = entry(fileHash);
+  if (!current.questions) {
+    current.questions = questions;
+  }
+}
+
+export function getMemoryQuiz(fileHash: string): QuizQuestion[] | null {
+  return books().get(fileHash)?.questions ?? null;
+}

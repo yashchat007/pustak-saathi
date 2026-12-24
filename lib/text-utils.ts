@@ -113,3 +113,71 @@ export function joinSummaries(summaries: string[]): string {
     .filter((summary) => summary.length > 0)
     .join("\n\n");
 }
+
+const CHAPTER_HEADING =
+  /^(?:chapter\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b.*|part\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|[ivxlcdm]+)\b.*|अध्याय\s*[०-९0-9]+.*|(?:\d{1,2}|[०-९]{1,2})[.)]\s+\S.{0,70})$/i;
+
+export function isChapterHeading(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.length > 90) {
+    return false;
+  }
+  return CHAPTER_HEADING.test(trimmed);
+}
+
+export function detectChapters(text: string): string[] {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const headingIndexes: number[] = [];
+
+  for (const [index, line] of lines.entries()) {
+    if (isChapterHeading(line)) {
+      headingIndexes.push(index);
+    }
+  }
+
+  if (headingIndexes.length < 2) {
+    return [];
+  }
+
+  const chapters: string[] = [];
+  for (const [order, start] of headingIndexes.entries()) {
+    const end = headingIndexes[order + 1] ?? lines.length;
+    const from = order === 0 ? 0 : start;
+    const chapter = lines.slice(from, end).join("\n").trim();
+    if (chapter) {
+      chapters.push(chapter);
+    }
+  }
+
+  return chapters.length >= 2 ? chapters : [];
+}
+
+export type SummaryChunkPlan = {
+  chunks: string[];
+  longChapter: boolean;
+  usedChapters: boolean;
+};
+
+export function planSummaryChunks(text: string, maxChars = SUMMARY_CHUNK_CHARS): SummaryChunkPlan {
+  const chapters = detectChapters(text);
+  if (chapters.length < 2) {
+    return {
+      chunks: chunkText(text, maxChars),
+      longChapter: false,
+      usedChapters: false,
+    };
+  }
+
+  const chunks: string[] = [];
+  let longChapter = false;
+  for (const chapter of chapters) {
+    if (chapter.length > maxChars) {
+      longChapter = true;
+      chunks.push(...chunkText(chapter, maxChars));
+    } else {
+      chunks.push(chapter);
+    }
+  }
+
+  return { chunks, longChapter, usedChapters: true };
+}
