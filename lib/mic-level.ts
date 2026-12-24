@@ -15,10 +15,10 @@ export function rmsFromTimeDomain(samples: ArrayLike<number>): number {
 }
 
 export function scaleMicRms(rms: number): number {
-  if (rms < MIC_NOISE_FLOOR) {
+  if (rms <= MIC_NOISE_FLOOR) {
     return 0;
   }
-  return Math.max(0, Math.min(1, Math.sqrt(rms) * 1.6));
+  return Math.max(0, Math.min(1, Math.sqrt(Math.max(0, rms - MIC_NOISE_FLOOR)) * 3));
 }
 
 export function micLevelFromTimeDomain(samples: ArrayLike<number>): number {

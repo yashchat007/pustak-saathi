@@ -8,11 +8,16 @@ describe("micLevelFromTimeDomain", () => {
     assert.equal(micLevelFromTimeDomain(silence), 0);
     assert.equal(scaleMicRms(0), 0);
     assert.equal(scaleMicRms(0.009), 0);
+    assert.equal(scaleMicRms(0.01), 0);
   });
 
-  it("scales typical speech RMS 0.1 into the 0.4 to 0.8 range", () => {
-    const level = scaleMicRms(0.1);
-    assert.ok(level >= 0.4 && level <= 0.8);
+  it("boosts normal speech so RMS 0.05 is about 0.6 and 0.1 is about 0.9", () => {
+    const quietSpeech = scaleMicRms(0.05);
+    const normalSpeech = scaleMicRms(0.1);
+    assert.ok(quietSpeech >= 0.5);
+    assert.ok(Math.abs(quietSpeech - 0.6) < 0.02);
+    assert.ok(normalSpeech >= 0.5);
+    assert.ok(Math.abs(normalSpeech - 0.9) < 0.02);
   });
 
   it("clips loud speech to 1", () => {

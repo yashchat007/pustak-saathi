@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "../lib/review-copy";
+
+async function collectSourceFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await collectSourceFiles(path)));
+    } else if (/\.(ts|tsx|css)$/.test(entry.name)) {
+      files.push(path);
+    }
+  }
+  return files;
+}
 
 describe("Devanagari font coverage", () => {
   it("bundles Noto Sans Devanagari and inherits it on form controls", async () => {
@@ -32,9 +47,19 @@ describe("Sarvam attribution", () => {
 describe("missed-question confirmation", () => {
   it("uses a Hindi-first confirmation before removing a fixed question", async () => {
     const review = await readFile(new URL("../components/ReviewMissed.tsx", import.meta.url), "utf8");
-    assert.equal(REVIEW_FIXED_MESSAGE, "सही किया — सूची से हटा दिया।");
+    assert.equal(REVIEW_FIXED_MESSAGE, "सही किया - सूची से हटा दिया।");
+    assert.doesNotMatch(REVIEW_FIXED_MESSAGE, /—/);
     assert.equal(REVIEW_FIXED_DELAY_MS, 2000);
     assert.match(review, /REVIEW_FIXED_MESSAGE/);
     assert.match(review, /REVIEW_FIXED_DELAY_MS/);
+  });
+
+  it("keeps user-visible UI strings free of em dashes", async () => {
+    const roots = ["app", "components", "lib"].map((name) => join(process.cwd(), name));
+    const files = (await Promise.all(roots.map((root) => collectSourceFiles(root)))).flat();
+    for (const file of files) {
+      const source = await readFile(file, "utf8");
+      assert.doesNotMatch(source, /—/, `${file} still contains an em dash`);
+    }
   });
 });
