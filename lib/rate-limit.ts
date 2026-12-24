@@ -57,9 +57,21 @@ export function clientKeyFromRequest(request: Request): string {
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
-function requestHost(request: Request): string {
-  const host = request.headers.get("host")?.trim() || new URL(request.url).host;
-  return host.toLowerCase();
+function allowedHosts(request: Request): Set<string> {
+  const hosts = new Set<string>();
+  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host")).toLowerCase();
+  const host = request.headers.get("host")?.trim().toLowerCase() ?? "";
+  const urlHost = new URL(request.url).host.toLowerCase();
+  if (forwardedHost) {
+    hosts.add(forwardedHost);
+  }
+  if (host) {
+    hosts.add(host);
+  }
+  if (urlHost) {
+    hosts.add(urlHost);
+  }
+  return hosts;
 }
 
 function headerHost(value: string | null): string | null {
@@ -74,19 +86,22 @@ function headerHost(value: string | null): string | null {
 }
 
 export function isSameAppRequest(request: Request): boolean {
-  const site = request.headers.get("sec-fetch-site");
-  if (site && site !== "same-origin" && site !== "none") {
+  const site = request.headers.get("sec-fetch-site")?.trim().toLowerCase() ?? "";
+  if (site === "same-origin" || site === "none") {
+    return true;
+  }
+  if (site) {
     return false;
   }
 
-  const host = requestHost(request);
+  const allowed = allowedHosts(request);
   const origin = headerHost(request.headers.get("origin"));
   if (origin) {
-    return origin === host;
+    return allowed.has(origin);
   }
   const referer = headerHost(request.headers.get("referer"));
   if (referer) {
-    return referer === host;
+    return allowed.has(referer);
   }
   return false;
 }

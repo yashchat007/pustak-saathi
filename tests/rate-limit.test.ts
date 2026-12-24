@@ -26,9 +26,35 @@ describe("isSameAppRequest", () => {
     assert.equal(isSameAppRequest(requestWith({ referer: "http://127.0.0.1/book" })), true);
   });
 
-  it("rejects missing Origin and Referer, and mismatched hosts", () => {
+  it("allows the proxy case when Origin matches x-forwarded-host", () => {
+    const request = new Request("http://localhost:3000/api/summarize", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        "x-forwarded-host": "pustak-saathi.apps.grok.bot",
+        origin: "https://pustak-saathi.apps.grok.bot",
+      },
+    });
+    assert.equal(isSameAppRequest(request), true);
+  });
+
+  it("allows sec-fetch-site same-origin even when the host header is internal", () => {
+    const request = new Request("http://localhost:3000/api/summarize", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin: "https://pustak-saathi.apps.grok.bot",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    assert.equal(isSameAppRequest(request), true);
+  });
+
+  it("rejects missing Origin and Referer when sec-fetch-site is absent", () => {
     assert.equal(isSameAppRequest(requestWith({})), false);
-    assert.equal(isSameAppRequest(requestWith({ "sec-fetch-site": "same-origin" })), false);
+  });
+
+  it("rejects a spoofed Origin that is not in the allowed host set", () => {
     assert.equal(
       isSameAppRequest(requestWith({ origin: "https://evil.example", host: "127.0.0.1" })),
       false,
