@@ -12,7 +12,7 @@ export type SummarizeMode = "chunk" | "combine";
 export type SummarizeRequest = {
   text: string;
   mode?: SummarizeMode;
-  fileHash?: string;
+  fileHash: string;
   title?: string;
   final?: boolean;
 };

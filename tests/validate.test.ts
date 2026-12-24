@@ -23,7 +23,12 @@ describe("validateSummarizeRequest", () => {
   });
 
   it("rejects empty text", () => {
-    const result = validateSummarizeRequest({ text: "   " });
+    const result = validateSummarizeRequest({ text: "   ", fileHash: "abcdef123456" });
+    assert.equal(result.ok, false);
+  });
+
+  it("requires a file hash", () => {
+    const result = validateSummarizeRequest({ text: "Enough text to summarize." });
     assert.equal(result.ok, false);
   });
 
@@ -38,6 +43,7 @@ describe("validateSummarizeRequest", () => {
   it("rejects an unknown mode", () => {
     const result = validateSummarizeRequest({
       text: "Enough text to summarize.",
+      fileHash: "abcdef123456",
       mode: "full",
     });
     assert.equal(result.ok, false);

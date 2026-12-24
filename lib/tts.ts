@@ -1,5 +1,5 @@
 import { getMemoryAudioPart, getMemoryAudioPartCount, saveMemoryAudio } from "./audio-store";
-import { getAudioPart, getCachedAudioPartCount, saveAudioParts } from "./cache";
+import { getAudioPart, getCachedAudioPartCount, getCachedBook, saveAudioParts } from "./cache";
 import type { TtsRequest, TtsResponse } from "./contracts";
 import { synthesizeHindiMp3 } from "./sarvam";
 import { chunkText, TTS_CHUNK_CHARS } from "./text-utils";
@@ -30,7 +30,9 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
     return { hash: request.fileHash, parts: cachedCount, cached: true };
   }
 
-  const chunks = chunkText(request.text, TTS_CHUNK_CHARS);
+  const cachedBook = await getCachedBook(request.fileHash);
+  const spokenText = cachedBook?.summary_hi?.trim() || request.text;
+  const chunks = chunkText(spokenText, TTS_CHUNK_CHARS);
   if (chunks.length === 0) {
     throw new Error("Summary text is empty.");
   }
@@ -44,7 +46,7 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
   const storedInDb = await saveAudioParts({
     fileHash: request.fileHash,
     title: request.title,
-    summary: request.text,
+    summary: spokenText,
     parts,
   });
   if (!storedInDb) {

@@ -24,8 +24,8 @@ export async function saveSummary(options: {
     `INSERT INTO books_cache (file_hash, title, summary_hi)
      VALUES ($1, $2, $3)
      ON CONFLICT (file_hash) DO UPDATE
-     SET title = COALESCE(EXCLUDED.title, books_cache.title),
-         summary_hi = EXCLUDED.summary_hi`,
+     SET title = COALESCE(books_cache.title, EXCLUDED.title),
+         summary_hi = COALESCE(books_cache.summary_hi, EXCLUDED.summary_hi)`,
     [options.fileHash, options.title ?? null, options.summary],
   );
 }
@@ -36,31 +36,44 @@ export async function saveAudioParts(options: {
   summary?: string;
   parts: Buffer[];
 }): Promise<boolean> {
+  const existing = await getCachedAudioPartCount(options.fileHash);
+  if (existing && existing > 0) {
+    return true;
+  }
+
   const inserted = await query(
     `INSERT INTO books_cache (file_hash, title, summary_hi, audio_parts)
-     VALUES ($1, $2, $3, $4)
+     VALUES ($1, $2, $3, 0)
      ON CONFLICT (file_hash) DO UPDATE
-     SET title = COALESCE(EXCLUDED.title, books_cache.title),
-         summary_hi = COALESCE(EXCLUDED.summary_hi, books_cache.summary_hi),
-         audio_parts = EXCLUDED.audio_parts
+     SET title = COALESCE(books_cache.title, EXCLUDED.title),
+         summary_hi = COALESCE(books_cache.summary_hi, EXCLUDED.summary_hi)
      RETURNING file_hash`,
-    [options.fileHash, options.title ?? null, options.summary ?? null, options.parts.length],
+    [options.fileHash, options.title ?? null, options.summary ?? null],
   );
   if (!inserted) {
     return false;
   }
 
-  await query("DELETE FROM audio_parts WHERE file_hash = $1", [options.fileHash]);
   for (const [index, mp3] of options.parts.entries()) {
     const saved = await query(
-      "INSERT INTO audio_parts (file_hash, part, mp3) VALUES ($1, $2, $3)",
+      `INSERT INTO audio_parts (file_hash, part, mp3)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (file_hash, part) DO NOTHING`,
       [options.fileHash, index, mp3],
     );
     if (!saved) {
       return false;
     }
   }
-  return true;
+
+  const counted = await query(
+    `UPDATE books_cache
+     SET audio_parts = $2
+     WHERE file_hash = $1 AND audio_parts = 0
+     RETURNING file_hash`,
+    [options.fileHash, options.parts.length],
+  );
+  return counted !== null;
 }
 
 export async function getAudioPart(fileHash: string, part: number): Promise<Buffer | null> {
