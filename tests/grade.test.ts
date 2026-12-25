@@ -43,6 +43,11 @@ describe("parseGradeJson", () => {
     assert.equal(parseGradeJson('{"verdict":"partly"}'), "partly");
     assert.equal(parseGradeJson('{"verdict":"maybe"}'), null);
   });
+
+  it("reads a fenced or padded verdict object", () => {
+    assert.equal(parseGradeJson('```json\n{"verdict":"correct"}\n```'), "correct");
+    assert.equal(parseGradeJson('Verdict: {"verdict":"wrong"}'), "wrong");
+  });
 });
 
 describe("gradeAnswer", () => {

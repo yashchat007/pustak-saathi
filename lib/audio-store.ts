@@ -27,6 +27,10 @@ export function getMemoryAudioPartCount(fileHash: string): number | null {
   return entry ? entry.parts.length : null;
 }
 
+export function clearMemoryAudio(fileHash: string): void {
+  memoryStore().delete(fileHash);
+}
+
 export function resetMemoryAudioForTests(): void {
   globalAudio.__pustakAudio = { parts: new Map() };
 }

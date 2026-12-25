@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { TranscribeResponse } from "@/lib/contracts";
 import { micStartErrorMessage } from "@/lib/mic-errors";
 import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
+export type MicButtonHandle = {
+  stop: () => Promise<string | null>;
+  isRecording: () => boolean;
+};
+
 type MicButtonProps = {
   disabled?: boolean;
+  stopSignal?: number;
   onTranscript: (text: string) => void;
   onError: (message: string) => void;
+  onRecordingChange?: (recording: boolean) => void;
 };
 
 function pickMimeType(): { mimeType: string; filename: string } {
@@ -27,7 +34,10 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
+export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function MicButton(
+  { disabled, stopSignal = 0, onTranscript, onError, onRecordingChange },
+  ref,
+) {
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [level, setLevel] = useState(0);
@@ -40,6 +50,22 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
   const rafRef = useRef<number | null>(null);
   const levelRef = useRef(0);
   const stoppingRef = useRef(false);
+  const recordingRef = useRef(false);
+  const inflightStopRef = useRef<Promise<string | null> | null>(null);
+  const handledStopRef = useRef(stopSignal);
+  const onTranscriptRef = useRef(onTranscript);
+  const onErrorRef = useRef(onError);
+  const onRecordingChangeRef = useRef(onRecordingChange);
+
+  onTranscriptRef.current = onTranscript;
+  onErrorRef.current = onError;
+  onRecordingChangeRef.current = onRecordingChange;
+
+  function setRecordingState(next: boolean) {
+    recordingRef.current = next;
+    setRecording(next);
+    onRecordingChangeRef.current?.(next);
+  }
 
   function stopMeter() {
     if (rafRef.current !== null) {
@@ -93,49 +119,85 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
     };
   }, []);
 
-  async function stopAndSend() {
+  const stopAndSend = useCallback(async (): Promise<string | null> => {
+    if (inflightStopRef.current) {
+      return inflightStopRef.current;
+    }
     const recorder = recorderRef.current;
     if (!recorder || stoppingRef.current || recorder.state === "inactive") {
-      return;
+      return null;
     }
     stoppingRef.current = true;
-    setRecording(false);
-    stopMeter();
-    setBusy(true);
-    const blob = await new Promise<Blob>((resolve) => {
-      recorder.onstop = () => {
-        const type = recorder.mimeType || pickMimeType().mimeType;
-        resolve(new Blob(chunksRef.current, { type }));
-      };
-      if (recorder.state !== "inactive") {
-        recorder.stop();
-      } else {
-        const type = recorder.mimeType || pickMimeType().mimeType;
-        resolve(new Blob(chunksRef.current, { type }));
-      }
-    });
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    recorderRef.current = null;
+    const run = (async (): Promise<string | null> => {
+      setRecordingState(false);
+      stopMeter();
+      setBusy(true);
+      const blob = await new Promise<Blob>((resolve) => {
+        recorder.onstop = () => {
+          const type = recorder.mimeType || pickMimeType().mimeType;
+          resolve(new Blob(chunksRef.current, { type }));
+        };
+        if (recorder.state !== "inactive") {
+          recorder.stop();
+        } else {
+          const type = recorder.mimeType || pickMimeType().mimeType;
+          resolve(new Blob(chunksRef.current, { type }));
+        }
+      });
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
 
-    try {
-      const picked = pickMimeType();
-      const filename = blob.type.includes("mp4") ? "answer.mp4" : picked.filename;
-      const form = new FormData();
-      form.append("file", blob, filename);
-      const response = await fetch("/api/transcribe", { method: "POST", body: form });
-      if (!response.ok) {
-        throw new Error(await readError(response));
+      try {
+        const picked = pickMimeType();
+        const filename = blob.type.includes("mp4") ? "answer.mp4" : picked.filename;
+        const form = new FormData();
+        form.append("file", blob, filename);
+        const response = await fetch("/api/transcribe", { method: "POST", body: form });
+        if (!response.ok) {
+          throw new Error(await readError(response));
+        }
+        const data = (await response.json()) as TranscribeResponse;
+        onTranscriptRef.current(data.transcript);
+        return data.transcript;
+      } catch (error) {
+        onErrorRef.current(error instanceof Error ? error.message : "आवाज़ समझ नहीं आई। Could not transcribe.");
+        return null;
+      } finally {
+        stoppingRef.current = false;
+        inflightStopRef.current = null;
+        setBusy(false);
       }
-      const data = (await response.json()) as TranscribeResponse;
-      onTranscript(data.transcript);
-    } catch (error) {
-      onError(error instanceof Error ? error.message : "आवाज़ समझ नहीं आई। Could not transcribe.");
-    } finally {
-      stoppingRef.current = false;
-      setBusy(false);
+    })();
+    inflightStopRef.current = run;
+    return run;
+  }, []);
+
+  const stopAndSendRef = useRef(stopAndSend);
+  stopAndSendRef.current = stopAndSend;
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      stop: () => stopAndSendRef.current(),
+      isRecording: () => recordingRef.current,
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    if (stopSignal === handledStopRef.current) {
+      return;
     }
-  }
+    handledStopRef.current = stopSignal;
+    if (!recordingRef.current) {
+      return;
+    }
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+    }
+    void stopAndSendRef.current();
+  }, [stopSignal]);
 
   async function onClick() {
     if (disabled || busy) {
@@ -168,7 +230,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
       recorderRef.current = recorder;
       recorder.start();
       startMeter(stream);
-      setRecording(true);
+      setRecordingState(true);
       timerRef.current = window.setTimeout(() => {
         void stopAndSend();
       }, 30_000);
@@ -181,7 +243,7 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
   return (
     <div className="mic-control">
       <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => void onClick()}>
-        {busy ? "Listening..." : recording ? "Stop" : "Mic"}
+        {busy ? "लिखाई हो रही है। Transcribing..." : recording ? "Stop" : "Mic"}
       </button>
       {recording ? (
         <div className="mic-level" aria-hidden="true">
@@ -190,4 +252,4 @@ export function MicButton({ disabled, onTranscript, onError }: MicButtonProps) {
       ) : null}
     </div>
   );
-}
+});

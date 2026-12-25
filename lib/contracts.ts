@@ -126,6 +126,7 @@ export type BookCacheResponse = {
   summary: string | null;
   summaryEn: string | null;
   extractedText: string | null;
+  extractedLanguage: string | null;
   audioParts: number;
   questions: QuizQuestion[] | null;
 };

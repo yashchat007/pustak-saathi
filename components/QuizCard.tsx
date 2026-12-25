@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { MicButton } from "@/components/MicButton";
+import { useRef, useState } from "react";
+import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
 
 type QuizCardProps = {
@@ -59,6 +59,10 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [micStop, setMicStop] = useState(0);
+  const [micRecording, setMicRecording] = useState(false);
+  const verdictRef = useRef<GradeVerdict | null>(null);
+  const micRef = useRef<MicButtonHandle>(null);
 
   const current = questions[index];
 
@@ -80,6 +84,8 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
       const data = (await response.json()) as { stored?: boolean };
       if (!response.ok || data.stored === false) {
         onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
+      } else {
+        onProgressWarning("");
       }
     } catch {
       onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
@@ -105,6 +111,8 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
       const data = (await response.json()) as { stored?: boolean };
       if (!response.ok || data.stored === false) {
         onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+      } else {
+        onProgressWarning("");
       }
       onReviewChange?.();
     } catch {
@@ -114,30 +122,43 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
   }
 
   async function onCheck() {
-    if (!current || !answer.trim() || busy || verdict) {
+    if (!current || busy || verdict) {
       return;
     }
     setBusy(true);
     setError("");
     try {
+      let gradedAnswer = answer.trim();
+      if (micRef.current?.isRecording() || micRecording) {
+        setMicStop((value) => value + 1);
+        const transcript = await micRef.current?.stop();
+        if (transcript?.trim()) {
+          gradedAnswer = transcript.trim();
+          setAnswer(transcript);
+        }
+      }
+      if (!gradedAnswer) {
+        return;
+      }
       const response = await fetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: current.question,
           expected: current.expected_answer,
-          answer: answer.trim(),
+          answer: gradedAnswer,
         }),
       });
       if (!response.ok) {
         throw new Error(await readError(response));
       }
       const data = (await response.json()) as GradeResponse;
+      verdictRef.current = data.verdict;
       setVerdict(data.verdict);
       const nextScore = score + scoreFor(data.verdict);
       setScore(nextScore);
       if (data.verdict === "wrong") {
-        await saveMissed(current, answer.trim());
+        await saveMissed(current, gradedAnswer);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "उत्तर जाँचा नहीं जा सका। Could not check the answer.");
@@ -158,8 +179,10 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
     }
     setIndex((value) => value + 1);
     setAnswer("");
+    verdictRef.current = null;
     setVerdict(null);
     setError("");
+    setMicRecording(false);
   }
 
   if (questions.length === 0) {
@@ -196,20 +219,36 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
           onChange={(event) => setAnswer(event.target.value)}
         />
         <MicButton
+          ref={micRef}
           disabled={busy || Boolean(verdict)}
-          onTranscript={(text) => setAnswer(text)}
+          stopSignal={micStop}
+          onRecordingChange={setMicRecording}
+          onTranscript={(text) => {
+            if (verdictRef.current) {
+              return;
+            }
+            setAnswer(text);
+          }}
           onError={setError}
         />
       </div>
       {error ? <p className="status error">{error}</p> : null}
       {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
+      {verdict === "wrong" || verdict === "partly" ? (
+        <p className="quiz-question">सही उत्तर: {current?.expected_answer}</p>
+      ) : null}
       <div className="actions">
         {verdict ? (
           <button className="button" type="button" onClick={onNext}>
             Next
           </button>
         ) : (
-          <button className="button" type="button" disabled={busy || !answer.trim()} onClick={onCheck}>
+          <button
+            className="button"
+            type="button"
+            disabled={busy || (!answer.trim() && !micRecording)}
+            onClick={() => void onCheck()}
+          >
             Check
           </button>
         )}

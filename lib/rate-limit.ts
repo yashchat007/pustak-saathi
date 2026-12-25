@@ -57,19 +57,39 @@ export function clientKeyFromRequest(request: Request): string {
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
+function configuredAppHosts(): Set<string> {
+  const hosts = new Set<string>();
+  for (const raw of [process.env.APP_HOST, process.env.NEXT_PUBLIC_APP_URL]) {
+    const value = raw?.trim() ?? "";
+    if (!value) {
+      continue;
+    }
+    try {
+      const host = value.includes("://") ? new URL(value).host : value;
+      if (host) {
+        hosts.add(host.toLowerCase());
+      }
+    } catch {
+      hosts.add(value.toLowerCase());
+    }
+  }
+  return hosts;
+}
+
 function allowedHosts(request: Request): Set<string> {
   const hosts = new Set<string>();
-  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host")).toLowerCase();
   const host = request.headers.get("host")?.trim().toLowerCase() ?? "";
   const urlHost = new URL(request.url).host.toLowerCase();
-  if (forwardedHost) {
-    hosts.add(forwardedHost);
-  }
   if (host) {
     hosts.add(host);
   }
   if (urlHost) {
     hosts.add(urlHost);
+  }
+
+  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host")).toLowerCase();
+  if (forwardedHost && configuredAppHosts().has(forwardedHost)) {
+    hosts.add(forwardedHost);
   }
   return hosts;
 }

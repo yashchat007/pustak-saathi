@@ -4,6 +4,7 @@ type MemoryBook = {
   summary?: string;
   summaryEn?: string;
   extractedText?: string;
+  extractedLanguage?: string;
   questions?: QuizQuestion[];
 };
 
@@ -60,8 +61,27 @@ export function getMemoryEnglishSummary(fileHash: string): string | null {
   return books().get(fileHash)?.summaryEn ?? null;
 }
 
-export function saveMemoryExtractedText(fileHash: string, extractedText: string): void {
+export function clearMemoryDerivedBookCache(fileHash: string): void {
+  const current = books().get(fileHash);
+  if (!current) {
+    return;
+  }
+  delete current.summary;
+  delete current.summaryEn;
+  delete current.questions;
+}
+
+export function saveMemoryExtractedText(
+  fileHash: string,
+  extractedText: string,
+  language?: string | null,
+): void {
   const current = entry(fileHash);
+  if (language) {
+    current.extractedText = extractedText;
+    current.extractedLanguage = language;
+    return;
+  }
   if (!current.extractedText) {
     current.extractedText = extractedText;
   }
@@ -69,6 +89,10 @@ export function saveMemoryExtractedText(fileHash: string, extractedText: string)
 
 export function getMemoryExtractedText(fileHash: string): string | null {
   return books().get(fileHash)?.extractedText ?? null;
+}
+
+export function getMemoryExtractedLanguage(fileHash: string): string | null {
+  return books().get(fileHash)?.extractedLanguage ?? null;
 }
 
 function chunks(): Map<string, string> {

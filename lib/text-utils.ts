@@ -3,7 +3,8 @@ export const TTS_CHUNK_CHARS = 2_500;
 export const MAX_SUMMARIZE_CHARS = 24_000;
 export const MAX_TTS_CHARS = 4_000;
 export const MAX_BOOK_CHARS = 200_000;
-export const MIN_USEFUL_TEXT_CHARS = 200;
+export const MIN_USEFUL_TEXT_CHARS = 20;
+export const MIN_SCAN_TEXT_LETTERS = 20;
 export const MAYURA_MAX_CHARS = 1_000;
 
 const SENTENCE_END = /(?<=[.!?।॥])\s+/;
@@ -87,30 +88,59 @@ export function chunkText(text: string, maxChars: number): string[] {
 
 export function isTextUsable(text: string): boolean {
   const compact = text.replace(/\s+/g, " ").trim();
-  if (compact.length < MIN_USEFUL_TEXT_CHARS) {
-    return false;
-  }
-
   const letters = compact.replace(/[^\p{L}\p{N}]+/gu, "");
-  if (letters.length < MIN_USEFUL_TEXT_CHARS) {
+  if (letters.length < MIN_SCAN_TEXT_LETTERS) {
     return false;
   }
-  if (letters.length / compact.length < 0.5) {
+  if (compact.length > 0 && letters.length / compact.length < 0.5) {
     return false;
   }
 
   const replacementChars = (compact.match(/\uFFFD/g) ?? []).length;
-  return replacementChars / compact.length < 0.05;
+  return compact.length === 0 ? false : replacementChars / compact.length < 0.05;
+}
+
+export function fallbackExtractedText(text: string): string | null {
+  const trimmed = text.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function canReuseExtractedText(
+  storedLanguage: string | null | undefined,
+  requestedLanguage?: string | null,
+): boolean {
+  if (!requestedLanguage) {
+    return true;
+  }
+  return (storedLanguage || "hi-IN") === requestedLanguage;
 }
 
 export function splitForMayura(text: string): string[] {
   return chunkText(text, MAYURA_MAX_CHARS);
 }
 
+function stripJsonFences(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+}
+
 export function safeJsonParse<T>(raw: string): T | null {
+  const stripped = stripJsonFences(raw);
   try {
-    return JSON.parse(raw) as T;
+    return JSON.parse(stripped) as T;
   } catch {
+    const start = stripped.indexOf("{");
+    const end = stripped.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(stripped.slice(start, end + 1)) as T;
+      } catch {
+        return null;
+      }
+    }
     return null;
   }
 }
@@ -122,15 +152,168 @@ export function joinSummaries(summaries: string[]): string {
     .join("\n\n");
 }
 
-const CHAPTER_HEADING =
-  /^(?:chapter\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten)\b.*|part\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|[ivxlcdm]+)\b.*|अध्याय\s*[०-९0-9]+.*|(?:\d{1,2}|[०-९]{1,2})[.)]\s+\S.{0,70})$/i;
+const ENGLISH_NUMBER_WORDS = new Set([
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+]);
+const HINDI_ORDINALS = new Set([
+  "पहला",
+  "पहली",
+  "पहले",
+  "दूसरा",
+  "दूसरी",
+  "दूसरे",
+  "तीसरा",
+  "तीसरी",
+  "तीसरे",
+  "चौथा",
+  "चौथी",
+  "पाँचवाँ",
+  "पाँचवां",
+  "पांचवां",
+  "पांचवाँ",
+  "छठा",
+  "छठी",
+  "सातवाँ",
+  "सातवां",
+  "आठवाँ",
+  "आठवां",
+  "नौवाँ",
+  "नौवां",
+  "दसवाँ",
+  "दसवां",
+  "ग्यारहवाँ",
+  "ग्यारहवां",
+  "बारहवाँ",
+  "बारहवां",
+  "तेरहवाँ",
+  "तेरहवां",
+  "चौदहवाँ",
+  "चौदहवां",
+  "पंद्रहवाँ",
+  "पंद्रहवां",
+  "पन्द्रहवाँ",
+  "पन्द्रहवां",
+  "सोलहवाँ",
+  "सोलहवां",
+  "सत्रहवाँ",
+  "सत्रहवां",
+  "अठारहवाँ",
+  "अठारहवां",
+  "उन्नीसवाँ",
+  "उन्नीसवां",
+  "बीसवाँ",
+  "बीसवां",
+]);
+const HINDI_NUMBERS = new Set([
+  "एक",
+  "दो",
+  "तीन",
+  "चार",
+  "पाँच",
+  "पांच",
+  "छह",
+  "छः",
+  "सात",
+  "आठ",
+  "नौ",
+  "दस",
+  "ग्यारह",
+  "बारह",
+  "तेरह",
+  "चौदह",
+  "पंद्रह",
+  "पन्द्रह",
+  "सोलह",
+  "सत्रह",
+  "अठारह",
+  "उन्नीस",
+  "बीस",
+]);
+const ROMAN_NUMERAL = /^(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$/;
+const NUMBERED_HEADING = /^(?:\d{1,2}|[०-९]{1,2})[.)]\s+\S.{0,70}$/;
+
+function headingCore(line: string): string {
+  return line.trim().replace(/^[॥\s]+/, "").replace(/[॥\s]+$/, "").trim();
+}
+
+function firstHeadingToken(rest: string): string {
+  return rest.trim().split(/\s+/)[0]?.replace(/[.:]+$/g, "") ?? "";
+}
+
+function isEnglishChapterNumber(rest: string): boolean {
+  const token = firstHeadingToken(rest);
+  if (!token) {
+    return false;
+  }
+  if (/^\d+$/.test(token) || (token === token.toUpperCase() && ROMAN_NUMERAL.test(token))) {
+    return true;
+  }
+  return ENGLISH_NUMBER_WORDS.has(token.toLowerCase());
+}
+
+function isHindiChapterNumber(rest: string): boolean {
+  const token = firstHeadingToken(rest);
+  if (!token) {
+    return false;
+  }
+  return /^[०-९0-9]+$/.test(token) || HINDI_NUMBERS.has(token);
+}
 
 export function isChapterHeading(line: string): boolean {
-  const trimmed = line.trim();
+  const trimmed = headingCore(line);
   if (!trimmed || trimmed.length > 90) {
     return false;
   }
-  return CHAPTER_HEADING.test(trimmed);
+
+  const chapter = trimmed.match(/^chapter\s+(.+)$/i);
+  if (chapter) {
+    return isEnglishChapterNumber(chapter[1] ?? "");
+  }
+
+  const part = trimmed.match(/^part\s+(.+)$/i);
+  if (part) {
+    return isEnglishChapterNumber(part[1] ?? "");
+  }
+
+  const hindiAfter = trimmed.match(/^अध्याय\s*[-–:.]?\s*(.+)$/);
+  if (hindiAfter) {
+    return isHindiChapterNumber(hindiAfter[1] ?? "");
+  }
+
+  const hindiBefore = trimmed.match(/^(\S+)\s+अध्याय(?:\s|$|[।॥].*)?$/);
+  if (hindiBefore) {
+    return HINDI_ORDINALS.has(hindiBefore[1] ?? "");
+  }
+
+  return false;
+}
+
+export function isNumberedHeadingLine(line: string): boolean {
+  const trimmed = headingCore(line);
+  return Boolean(trimmed) && trimmed.length <= 90 && NUMBERED_HEADING.test(trimmed);
+}
+
+function isBlankLine(line: string | undefined): boolean {
+  return !line || line.trim().length === 0;
 }
 
 export function detectChapters(text: string): string[] {
@@ -138,7 +321,9 @@ export function detectChapters(text: string): string[] {
   const headingIndexes: number[] = [];
 
   for (const [index, line] of lines.entries()) {
-    if (isChapterHeading(line)) {
+    const numberedStandalone =
+      isNumberedHeadingLine(line) && isBlankLine(lines[index - 1]) && isBlankLine(lines[index + 1]);
+    if (isChapterHeading(line) || numberedStandalone) {
       headingIndexes.push(index);
     }
   }

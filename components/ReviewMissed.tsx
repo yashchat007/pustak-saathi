@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MicButton } from "@/components/MicButton";
+import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
+import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "@/lib/review-copy";
 
 type ReviewMissedProps = {
   userId: string;
@@ -46,7 +47,11 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [micStops, setMicStops] = useState<Record<number, number>>({});
+  const [recordingIds, setRecordingIds] = useState<Record<number, boolean>>({});
+  const notesRef = useRef<Record<number, GradeVerdict>>({});
   const timersRef = useRef<number[]>([]);
+  const micRefs = useRef<Record<number, MicButtonHandle | null>>({});
 
   useEffect(() => {
     return () => {
@@ -104,13 +109,24 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
 
   async function onCheck(item: MissedQuestion) {
     const id = Number(item.id);
-    const answer = answers[id]?.trim() ?? "";
-    if (!answer) {
+    if (busyId === id) {
       return;
     }
     setBusyId(id);
     setError("");
     try {
+      let answer = answers[id]?.trim() ?? "";
+      if (micRefs.current[id]?.isRecording() || recordingIds[id]) {
+        setMicStops((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
+        const transcript = await micRefs.current[id]?.stop();
+        if (transcript?.trim()) {
+          answer = transcript.trim();
+          setAnswers((current) => ({ ...current, [id]: transcript }));
+        }
+      }
+      if (!answer) {
+        return;
+      }
       const response = await fetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -133,14 +149,18 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
         const fixData = (await fixResponse.json()) as { stored?: boolean };
         if (!fixResponse.ok || fixData.stored === false) {
           onProgressWarning("सुधार इस पृष्ठ पर रखा गया। The fixed mark could not be saved to the database.");
+        } else {
+          onProgressWarning("");
         }
+        notesRef.current = { ...notesRef.current, [id]: "correct" };
         setNotes((current) => ({ ...current, [id]: "correct" }));
         const timer = window.setTimeout(() => {
           setItems((current) => current.filter((entry) => Number(entry.id) !== id));
           timersRef.current = timersRef.current.filter((entry) => entry !== timer);
-        }, 1500);
+        }, REVIEW_FIXED_DELAY_MS);
         timersRef.current.push(timer);
       } else {
+        notesRef.current = { ...notesRef.current, [id]: data.verdict };
         setNotes((current) => ({ ...current, [id]: data.verdict }));
       }
     } catch (caught) {
@@ -173,16 +193,32 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
                 }
               />
               <MicButton
+                ref={(handle) => {
+                  micRefs.current[id] = handle;
+                }}
                 disabled={busyId === id}
-                onTranscript={(text) => setAnswers((current) => ({ ...current, [id]: text }))}
+                stopSignal={micStops[id] ?? 0}
+                onRecordingChange={(recording) => {
+                  setRecordingIds((current) => ({ ...current, [id]: recording }));
+                }}
+                onTranscript={(text) => {
+                  if (notesRef.current[id] === "correct") {
+                    return;
+                  }
+                  setAnswers((current) => ({ ...current, [id]: text }));
+                }}
                 onError={setError}
               />
             </div>
-            {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
+            {verdict ? (
+              <p className={verdictClass(verdict)}>
+                {verdict === "correct" ? REVIEW_FIXED_MESSAGE : verdictLabel(verdict)}
+              </p>
+            ) : null}
             <button
               className="button"
               type="button"
-              disabled={busyId === id || !(answers[id] ?? "").trim()}
+              disabled={busyId === id || (!(answers[id] ?? "").trim() && !recordingIds[id])}
               onClick={() => void onCheck(item)}
             >
               Check
