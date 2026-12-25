@@ -1,6 +1,14 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import {
+  ArrowRightIcon,
+  CheckCircleIcon,
+  PartialCircleIcon,
+  QuizCheckIcon,
+  SpinnerIcon,
+  WrongCircleIcon,
+} from "@/components/Icons";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
@@ -56,6 +64,9 @@ export function QuizCard({
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
   const [verdict, setVerdict] = useState<GradeVerdict | null>(null);
+  const [verdicts, setVerdicts] = useState<Array<GradeVerdict | null>>(() =>
+    questions.map(() => null),
+  );
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -161,6 +172,11 @@ export function QuizCard({
       const data = (await response.json()) as GradeResponse;
       verdictRef.current = data.verdict;
       setVerdict(data.verdict);
+      setVerdicts((prev) => {
+        const next = [...prev];
+        next[index] = data.verdict;
+        return next;
+      });
       const nextScore = score + scoreFor(data.verdict);
       setScore(nextScore);
       if (data.verdict === "wrong") {
@@ -202,73 +218,156 @@ export function QuizCard({
   }
 
   if (done) {
+    const ratio = questions.length > 0 ? Math.max(0, Math.min(1, score / questions.length)) : 0;
+    const radius = 42;
+    const circumference = 2 * Math.PI * radius;
+    const dashOffset = circumference * (1 - ratio);
+
     return (
-      <div className="quiz stack">
-        <h2>{copy.quizTitle}</h2>
-        <p className="quiz-score">
-          {scoreProgress(language, score, questions.length)}
-        </p>
-      </div>
+      <section className="rail-section quiz stack">
+        <div className="section-head">
+          <QuizCheckIcon size={17} className="section-icon is-ok" />
+          <h2>{copy.quizTitle}</h2>
+        </div>
+
+        <div className="quiz-complete">
+          <div className="score-ring-wrap">
+            <svg className="score-ring" viewBox="0 0 110 110" aria-hidden="true">
+              <circle className="score-ring-track" cx="55" cy="55" r={radius} />
+              <circle
+                className="score-ring-fill"
+                cx="55"
+                cy="55"
+                r={radius}
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+              />
+            </svg>
+            <div className="score-ring-center">
+              <strong>{score}</strong>
+              <span>/ {questions.length}</span>
+            </div>
+          </div>
+
+          <p className="quiz-score">{scoreProgress(language, score, questions.length)}</p>
+
+          <div className="quiz-stepper" aria-hidden="true">
+            {questions.map((_, stepIdx) => {
+              const stepVerdict = verdicts[stepIdx];
+              const cls = stepVerdict ? `quiz-step is-${stepVerdict}` : "quiz-step";
+              return <span key={stepIdx} className={cls} />;
+            })}
+          </div>
+        </div>
+      </section>
     );
   }
 
   return (
-    <div className="quiz stack">
-      <h2>{copy.quizTitle}</h2>
-      <p className="meta">
-        {questionProgress(language, index + 1, questions.length)}
-      </p>
-      <p className="quiz-question">{current?.question}</p>
-      <label className="quiz-label" htmlFor={answerId}>
-        {copy.yourAnswer}
-      </label>
-      <div className="answer-row">
-        <input
-          id={answerId}
-          className="quiz-input"
-          value={answer}
-          disabled={busy || Boolean(verdict)}
-          onChange={(event) => setAnswer(event.target.value)}
-        />
-        <MicButton
-          ref={micRef}
-          engine="dictate"
-          language={language}
-          disabled={busy || Boolean(verdict)}
-          stopSignal={micStop}
-          onRecordingChange={setMicRecording}
-          onTranscript={(text) => {
-            if (verdictRef.current) {
-              return;
-            }
-            setAnswer(text);
-          }}
-          onError={setError}
-        />
+    <section className="rail-section quiz stack">
+      <div className="section-head is-split">
+        <div className="section-head-title">
+          <QuizCheckIcon size={17} className="section-icon is-ok" />
+          <h2>{copy.quizTitle}</h2>
+        </div>
+        <span className="count-pill">
+          {questionProgress(language, index + 1, questions.length)}
+        </span>
       </div>
+
+      <div className="quiz-stepper" aria-hidden="true">
+        {questions.map((_, stepIdx) => {
+          const stepVerdict = verdicts[stepIdx];
+          const isCurrent = stepIdx === index;
+          const cls = stepVerdict
+            ? `quiz-step is-${stepVerdict}${isCurrent ? " is-current" : ""}`
+            : isCurrent
+              ? "quiz-step is-current"
+              : "quiz-step";
+          return <span key={stepIdx} className={cls} />;
+        })}
+      </div>
+
+      <p className="quiz-question">{current?.question}</p>
+
+      <div className="quiz-answer-dock">
+        <label className="quiz-label" htmlFor={answerId}>
+          {copy.yourAnswer}
+        </label>
+        <div className="input-capsule">
+          <input
+            id={answerId}
+            className="capsule-input"
+            value={answer}
+            disabled={busy || Boolean(verdict)}
+            onChange={(event) => setAnswer(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !verdict && (answer.trim() || micRecording)) {
+                event.preventDefault();
+                void onCheck();
+              }
+            }}
+          />
+          <MicButton
+            ref={micRef}
+            engine="dictate"
+            language={language}
+            disabled={busy || Boolean(verdict)}
+            stopSignal={micStop}
+            onRecordingChange={setMicRecording}
+            onTranscript={(text) => {
+              if (verdictRef.current) {
+                return;
+              }
+              setAnswer(text);
+            }}
+            onError={setError}
+          />
+        </div>
+      </div>
+
       {error ? <p className="status error">{error}</p> : null}
-      {verdict ? <p className={verdictClass(verdict)}>{verdictCopy(language, verdict)}</p> : null}
-      {verdict === "wrong" || verdict === "partly" ? (
-        <p className="quiz-question">
-          {bilingual(copy.correctAnswer, "Correct answer")}: {current?.expected_answer}
-        </p>
+
+      {verdict ? (
+        <div className={`${verdictClass(verdict)} verdict-banner`}>
+          {verdict === "correct" ? (
+            <CheckCircleIcon size={17} />
+          ) : verdict === "partly" ? (
+            <PartialCircleIcon size={17} />
+          ) : (
+            <WrongCircleIcon size={17} />
+          )}
+          <span>{verdictCopy(language, verdict)}</span>
+        </div>
       ) : null}
+
+      {verdict === "wrong" || verdict === "partly" ? (
+        <div className="answer-key-box">
+          <p className="quiz-question answer-key-text">
+            <span className="answer-key-label">{bilingual(copy.correctAnswer, "Correct answer")}:</span>{" "}
+            {current?.expected_answer}
+          </p>
+        </div>
+      ) : null}
+
       <div className="actions">
         {verdict ? (
-          <button className="button" type="button" onClick={onNext}>
-            {index >= questions.length - 1 ? copy.finish : copy.next}
+          <button className="button btn-sm" type="button" onClick={onNext}>
+            <span>{index >= questions.length - 1 ? copy.finish : copy.next}</span>
+            <ArrowRightIcon size={14} />
           </button>
         ) : (
           <button
-            className="button"
+            className="button btn-sm"
             type="button"
             disabled={busy || (!answer.trim() && !micRecording)}
             onClick={() => void onCheck()}
           >
-            {copy.check}
+            {busy ? <SpinnerIcon size={14} /> : null}
+            <span>{copy.check}</span>
           </button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

@@ -1,10 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  BookmarkReviewIcon,
+  CheckCircleIcon,
+  FileDocIcon,
+  PartialCircleIcon,
+  SpinnerIcon,
+  WrongCircleIcon,
+  htmlLangFor,
+} from "@/components/Icons";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
-import { isOutputLanguageId, languageFromQuestionText } from "@/lib/languages";
+import {
+  OUTPUT_LANGUAGES,
+  isOutputLanguageId,
+  languageFromQuestionText,
+  parseOutputLanguage,
+} from "@/lib/languages";
 import { REVIEW_FIXED_DELAY_MS } from "@/lib/review-copy";
 import { flowCopy, userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy, verdictCopy } from "@/lib/ui-copy";
@@ -219,73 +233,136 @@ export function ReviewMissed({
   }
 
   return (
-    <div className="stack">
-      <h2>{uiCopy(language).reviewMissed}</h2>
-      {loading ? <p className="status">{flowCopy(language).loadingMissed}</p> : null}
-      {error ? <p className="status error">{error}</p> : null}
-      {!loading && items.length === 0 ? <p className="meta">{flowCopy(language).noMissed}</p> : null}
-      {items.map((item) => {
-        const id = Number(item.id);
-        const verdict = notes[id];
-        return (
-          <div className="stack review-item" key={id}>
-            <p className="meta">{item.book}</p>
-            <p className="quiz-question">{item.question}</p>
-            <label className="quiz-label" htmlFor={`review-answer-${id}`}>
-              {uiCopy(missedLanguage(item)).yourAnswer}
-            </label>
-            <div className="answer-row">
-              <input
-                id={`review-answer-${id}`}
-                className="quiz-input"
-                value={answers[id] ?? ""}
-                disabled={busyId === id}
-                onChange={(event) =>
-                  setAnswers((current) => ({ ...current, [id]: event.target.value }))
-                }
-              />
-              <MicButton
-                ref={(handle) => {
-                  micRefs.current[id] = handle;
-                }}
-                engine="dictate"
-                language={missedLanguage(item)}
-                disabled={busyId === id || verdict === "correct"}
-                stopSignal={micStops[id] ?? 0}
-                onRecordingChange={(recording) => {
-                  setRecordingIds((current) => ({ ...current, [id]: recording }));
-                }}
-                onTranscript={(text) => {
-                  if (notesRef.current[id] === "correct") {
-                    return;
-                  }
-                  setAnswers((current) => ({ ...current, [id]: text }));
-                }}
-                onError={setError}
-              />
-            </div>
-            {verdict ? (
-              <p className={verdictClass(verdict)}>
-                {verdict === "correct"
-                  ? uiCopy(missedLanguage(item)).reviewFixed
-                  : verdictCopy(missedLanguage(item), verdict)}
-              </p>
-            ) : null}
-            <button
-              className="button"
-              type="button"
-              disabled={
-                busyId === id ||
-                verdict === "correct" ||
-                (!(answers[id] ?? "").trim() && !recordingIds[id])
-              }
-              onClick={() => void onCheck(item)}
-            >
-              {uiCopy(missedLanguage(item)).check}
-            </button>
+    <section className="review-drawer stack">
+      <div className="review-drawer-inner stack">
+        <div className="section-head is-split">
+          <div className="section-head-title">
+            <BookmarkReviewIcon size={16} className="section-icon is-acoustic" />
+            <h2>{uiCopy(language).reviewMissed}</h2>
           </div>
-        );
-      })}
-    </div>
+          {!loading && items.length > 0 ? (
+            <span className="count-pill">{items.length}</span>
+          ) : null}
+        </div>
+
+        {loading ? (
+          <p className="status status-working">
+            <SpinnerIcon size={14} />
+            <span>{flowCopy(language).loadingMissed}</span>
+          </p>
+        ) : null}
+        {error ? <p className="status error">{error}</p> : null}
+        {!loading && items.length === 0 ? (
+          <p className="meta review-empty">{flowCopy(language).noMissed}</p>
+        ) : null}
+
+        {items.length > 0 ? (
+          <div className="review-grid">
+            {items.map((item) => {
+              const id = Number(item.id);
+              const itemLang = missedLanguage(item);
+              const itemLangMeta = OUTPUT_LANGUAGES[parseOutputLanguage(itemLang)];
+              const verdict = notes[id];
+              return (
+                <div
+                  className={`stack review-item${verdict === "correct" ? " is-fixed" : ""}`}
+                  key={id}
+                  lang={htmlLangFor(itemLang)}
+                >
+                  <div className="review-item-meta">
+                    <span className="review-book-pill">
+                      <FileDocIcon size={13} />
+                      <span>{item.book}</span>
+                    </span>
+                    <span className="script-tag">{itemLangMeta.nativeName}</span>
+                  </div>
+
+                  <p className="quiz-question">{item.question}</p>
+
+                  <label className="quiz-label" htmlFor={`review-answer-${id}`}>
+                    {uiCopy(itemLang).yourAnswer}
+                  </label>
+
+                  <div className="input-capsule">
+                    <input
+                      id={`review-answer-${id}`}
+                      className="capsule-input"
+                      value={answers[id] ?? ""}
+                      disabled={busyId === id || verdict === "correct"}
+                      onChange={(event) =>
+                        setAnswers((current) => ({ ...current, [id]: event.target.value }))
+                      }
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          !event.shiftKey &&
+                          verdict !== "correct" &&
+                          ((answers[id] ?? "").trim() || recordingIds[id])
+                        ) {
+                          event.preventDefault();
+                          void onCheck(item);
+                        }
+                      }}
+                    />
+                    <MicButton
+                      ref={(handle) => {
+                        micRefs.current[id] = handle;
+                      }}
+                      engine="dictate"
+                      language={itemLang}
+                      disabled={busyId === id || verdict === "correct"}
+                      stopSignal={micStops[id] ?? 0}
+                      onRecordingChange={(recording) => {
+                        setRecordingIds((current) => ({ ...current, [id]: recording }));
+                      }}
+                      onTranscript={(text) => {
+                        if (notesRef.current[id] === "correct") {
+                          return;
+                        }
+                        setAnswers((current) => ({ ...current, [id]: text }));
+                      }}
+                      onError={setError}
+                    />
+                  </div>
+
+                  {verdict ? (
+                    <div className={`${verdictClass(verdict)} verdict-banner`}>
+                      {verdict === "correct" ? (
+                        <CheckCircleIcon size={16} />
+                      ) : verdict === "partly" ? (
+                        <PartialCircleIcon size={16} />
+                      ) : (
+                        <WrongCircleIcon size={16} />
+                      )}
+                      <span>
+                        {verdict === "correct"
+                          ? uiCopy(itemLang).reviewFixed
+                          : verdictCopy(itemLang, verdict)}
+                      </span>
+                    </div>
+                  ) : null}
+
+                  <div className="actions">
+                    <button
+                      className="button btn-sm"
+                      type="button"
+                      disabled={
+                        busyId === id ||
+                        verdict === "correct" ||
+                        (!(answers[id] ?? "").trim() && !recordingIds[id])
+                      }
+                      onClick={() => void onCheck(item)}
+                    >
+                      {busyId === id ? <SpinnerIcon size={13} /> : null}
+                      <span>{uiCopy(itemLang).check}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }

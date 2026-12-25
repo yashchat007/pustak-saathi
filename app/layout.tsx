@@ -19,6 +19,7 @@ import "./globals.css";
 const fraunces = Fraunces({
   variable: "--font-display",
   subsets: ["latin"],
+  style: ["normal", "italic"],
 });
 
 const sourceSans = Source_Sans_3({
@@ -108,7 +109,7 @@ const fontClass = [
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={fontClass}>
+    <html lang="hi" className={fontClass}>
       <body>{children}</body>
     </html>
   );
