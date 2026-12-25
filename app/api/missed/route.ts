@@ -1,4 +1,5 @@
 import { jsonError, readJsonBody } from "@/lib/http";
+import { isOutputLanguageId } from "@/lib/languages";
 import { loadMissedQuestions, markMissedFixed, saveMissedQuestion } from "@/lib/progress";
 import { requireSameAppRequest } from "@/lib/rate-limit";
 
@@ -45,6 +46,9 @@ export async function POST(request: Request): Promise<Response> {
   if (!userId || !book || !question || !expected) {
     return jsonError("user_id, book, question, and expected_answer are required.", 400);
   }
+  if (body.language !== undefined && !isOutputLanguageId(body.language)) {
+    return jsonError("language must be one of the 10 supported Indian languages.", 400);
+  }
 
   return Response.json(
     await saveMissedQuestion({
@@ -53,6 +57,7 @@ export async function POST(request: Request): Promise<Response> {
       question,
       expected_answer: expected,
       user_answer: answer,
+      language: typeof body.language === "string" ? body.language : undefined,
     }),
   );
 }

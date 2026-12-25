@@ -1,27 +1,39 @@
+import { createHash } from "node:crypto";
+import { getCachedExplain, saveCachedExplain } from "./cache";
 import { query } from "./db";
 import type { AskRequest, AskResponse } from "./contracts";
 import {
+  chunkEmbeddingsReady,
   embedQuestion,
   loadOrCreateChunkEmbeddings,
   rankChunksByEmbedding,
 } from "./embeddings";
 import { outputLanguage, parseOutputLanguage } from "./languages";
 import { createHindiChatCompletion } from "./sarvam";
-import { safeJsonParse } from "./text-utils";
+import { LONG_BOOK_ASK_CHARS, safeJsonParse } from "./text-utils";
 
-export const QA_TIER1_CHARS = 60_000;
+export const QA_TIER1_CHARS = LONG_BOOK_ASK_CHARS;
 export const QA_CHUNK_CHARS = 800;
 export const QA_CHUNK_OVERLAP = 160;
 export const QA_TOP_CHUNKS = 4;
 export const QA_EXPLAIN_WINDOW = 4_000;
 
 type MemoryChunks = Map<string, string[]>;
+type ExplainCacheValue = { answer: string; quote: string; found: boolean };
 
-const globalChunks = globalThis as typeof globalThis & { __pustakChunks?: MemoryChunks };
+const globalChunks = globalThis as typeof globalThis & {
+  __pustakChunks?: MemoryChunks;
+  __pustakExplain?: Map<string, ExplainCacheValue>;
+};
 
 function memoryChunks(): MemoryChunks {
   globalChunks.__pustakChunks ??= new Map();
   return globalChunks.__pustakChunks;
+}
+
+function memoryExplain(): Map<string, ExplainCacheValue> {
+  globalChunks.__pustakExplain ??= new Map();
+  return globalChunks.__pustakExplain;
 }
 
 export function chooseQaTier(text: string): 1 | 2 {
@@ -135,17 +147,101 @@ async function loadOrStoreChunks(fileHash: string, text: string): Promise<string
   return chunks;
 }
 
+function windowAroundIndex(text: string, index: number, window: number): string {
+  const start = Math.max(0, index - Math.floor(window / 3));
+  return text.slice(start, Math.min(text.length, start + window));
+}
+
+function indexIgnoringSpace(text: string, quote: string): number {
+  const needle = quote.replace(/\s+/g, " ").trim();
+  if (!needle) {
+    return -1;
+  }
+  const exact = text.indexOf(quote.trim());
+  if (exact >= 0) {
+    return exact;
+  }
+
+  let textIndex = 0;
+  while (textIndex < text.length) {
+    while (textIndex < text.length && /\s/.test(text[textIndex] ?? "")) {
+      textIndex += 1;
+    }
+    let cursor = textIndex;
+    let needleIndex = 0;
+    while (cursor < text.length && needleIndex < needle.length) {
+      const textChar = text[cursor] ?? "";
+      const needleChar = needle[needleIndex] ?? "";
+      if (/\s/.test(textChar) && needleChar === " ") {
+        while (cursor < text.length && /\s/.test(text[cursor] ?? "")) {
+          cursor += 1;
+        }
+        needleIndex += 1;
+        continue;
+      }
+      if (textChar !== needleChar) {
+        break;
+      }
+      cursor += 1;
+      needleIndex += 1;
+    }
+    if (needleIndex >= needle.length) {
+      return textIndex;
+    }
+    textIndex += 1;
+  }
+  return -1;
+}
+
 export function contextAroundQuote(text: string, quote: string, window = QA_EXPLAIN_WINDOW): string {
   const needle = quote.trim();
   if (!needle) {
     return text.slice(0, window);
   }
-  const index = text.indexOf(needle);
-  if (index < 0) {
-    return text.slice(0, Math.min(text.length, window));
+  const index = indexIgnoringSpace(text, needle);
+  if (index >= 0) {
+    return windowAroundIndex(text, index, window);
   }
-  const start = Math.max(0, index - Math.floor(window / 3));
-  return text.slice(start, Math.min(text.length, start + window));
+
+  const words = needle.split(/\s+/).filter((word) => word.length > 1);
+  let bestIndex = -1;
+  let bestScore = 0;
+  for (const word of words) {
+    let from = 0;
+    while (from < text.length) {
+      const found = text.indexOf(word, from);
+      if (found < 0) {
+        break;
+      }
+      const region = text.slice(Math.max(0, found - Math.floor(window / 3)), Math.min(text.length, found + window));
+      const score = words.filter((item) => region.includes(item)).length;
+      if (score > bestScore || (score === bestScore && (bestIndex < 0 || found < bestIndex))) {
+        bestScore = score;
+        bestIndex = found;
+      }
+      from = found + word.length;
+    }
+  }
+  if (bestIndex >= 0 && bestScore > 0) {
+    return windowAroundIndex(text, bestIndex, window);
+  }
+
+  const chunks = splitOverlappingChunks(text);
+  const best = rankChunksBm25(needle, chunks, 1)[0];
+  if (best) {
+    const wordHit = words
+      .map((word) => best.indexOf(word))
+      .filter((index) => index >= 0)
+      .sort((left, right) => left - right)[0];
+    const probeStart = wordHit ?? 0;
+    const probe = best.slice(probeStart, Math.min(best.length, probeStart + 80));
+    const chunkIndex = text.indexOf(probe);
+    if (chunkIndex >= 0) {
+      return windowAroundIndex(text, chunkIndex, window);
+    }
+    return best.slice(0, Math.min(best.length, window));
+  }
+  return text.slice(0, Math.min(text.length, window));
 }
 
 async function rankLongBookChunks(
@@ -196,7 +292,7 @@ function shortSystem(languageRaw?: string): string {
   ].join(" ");
 }
 
-function explainSystem(languageRaw?: string): string {
+function explainSystem(languageRaw?: string, retry = false): string {
   const lang = outputLanguage(languageRaw);
   return [
     "Explain the previous answer using only the book text.",
@@ -204,16 +300,127 @@ function explainSystem(languageRaw?: string): string {
     `Write a longer explanation of 5 to 8 sentences in ${lang.englishName} (${lang.nativeName}), using the native script.`,
     "Add the surrounding events, who did what, and why it matters.",
     "Do not repeat the previous short answer unchanged.",
+    retry
+      ? "The last reply copied the short answer. Write at least five new sentences and do not copy that short answer."
+      : "",
     "quote must be an exact source quote from the book.",
     `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
     "Do not invent facts.",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function explainCacheKey(request: AskRequest, language: string): string {
+  return createHash("sha256")
+    .update(
+      [
+        request.fileHash,
+        language,
+        request.question,
+        request.previousQuestion ?? "",
+        request.previousAnswer ?? "",
+        request.previousQuote ?? "",
+      ].join("\n"),
+    )
+    .digest("hex");
+}
+
+function isLongerExplanation(answer: string, previousAnswer?: string): boolean {
+  const next = answer.trim();
+  const previous = previousAnswer?.trim() ?? "";
+  if (!next) {
+    return false;
+  }
+  if (!previous) {
+    return next.length > 0;
+  }
+  return next !== previous && next.length > previous.length;
+}
+
+export async function readCachedExplainAnswer(request: AskRequest): Promise<AskResponse | null> {
+  if (request.mode !== "explain") {
+    return null;
+  }
+  const language = parseOutputLanguage(request.language);
+  const key = explainCacheKey(request, language);
+  const memory = memoryExplain().get(key);
+  const stored = memory ?? (await getCachedExplain(key));
+  if (!stored) {
+    return null;
+  }
+  memoryExplain().set(key, stored);
+  return { ...stored, tier: chooseQaTier(request.text) };
+}
+
+async function writeExplainCache(request: AskRequest, language: string, value: ExplainCacheValue): Promise<void> {
+  const key = explainCacheKey(request, language);
+  memoryExplain().set(key, value);
+  await saveCachedExplain(key, value);
+}
+
+async function completeAsk(
+  request: AskRequest,
+  language: string,
+  mode: "short" | "explain",
+  context: string,
+  retry: boolean,
+): Promise<{ answer: string; quote: string; found: boolean }> {
+  const followUp =
+    mode === "explain" && request.previousQuestion && request.previousAnswer
+      ? `\nPrevious question: ${request.previousQuestion}\nPrevious short answer: ${request.previousAnswer}\nWrite a longer explanation of that answer.`
+      : "";
+
+  const raw = await createHindiChatCompletion({
+    system: mode === "explain" ? explainSystem(language, retry) : shortSystem(language),
+    user: `Mode: ${mode}\nQuestion: ${request.question}${followUp}\n\nBook text:\n${context}`,
+    maxTokens: mode === "explain" ? 900 : 400,
+    jsonObject: true,
+    errorMessage: "Could not answer from the book.",
+  });
+
+  const parsed = parseQaJson(raw);
+  if (!parsed) {
+    throw new Error("Sarvam returned an answer that could not be read.");
+  }
+  return parsed;
+}
+
+export async function prepareBookForAsk(
+  fileHash: string,
+  text: string,
+): Promise<{ ready: boolean; needed: boolean }> {
+  if (chooseQaTier(text) === 1) {
+    return { ready: true, needed: false };
+  }
+  const chunks = await loadOrStoreChunks(fileHash, text);
+  if (await chunkEmbeddingsReady(fileHash, chunks.length)) {
+    return { ready: true, needed: true };
+  }
+  const vectors = await loadOrCreateChunkEmbeddings(fileHash, chunks);
+  return { ready: Boolean(vectors) || chunks.length > 0, needed: true };
+}
+
+export async function bookAskPrepared(fileHash: string, text: string): Promise<boolean> {
+  if (chooseQaTier(text) === 1) {
+    return true;
+  }
+  const chunks = await loadOrStoreChunks(fileHash, text);
+  return chunkEmbeddingsReady(fileHash, chunks.length);
 }
 
 export async function askBook(request: AskRequest): Promise<AskResponse> {
   const language = parseOutputLanguage(request.language);
   const mode = request.mode === "explain" ? "explain" : "short";
   const tier = chooseQaTier(request.text);
+
+  if (mode === "explain") {
+    const cached = await readCachedExplainAnswer({ ...request, mode: "explain" });
+    if (cached) {
+      return cached;
+    }
+  }
+
   let context = request.text;
 
   if (mode === "explain" && request.previousQuote) {
@@ -226,22 +433,13 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
     context = rankChunksBm25(request.question, chunks).join("\n\n") || request.text.slice(0, QA_EXPLAIN_WINDOW);
   }
 
-  const followUp =
-    mode === "explain" && request.previousQuestion && request.previousAnswer
-      ? `\nPrevious question: ${request.previousQuestion}\nPrevious short answer: ${request.previousAnswer}\nWrite a longer explanation of that answer.`
-      : "";
+  let parsed = await completeAsk(request, language, mode, context, false);
+  if (mode === "explain" && !isLongerExplanation(parsed.answer, request.previousAnswer)) {
+    parsed = await completeAsk(request, language, mode, context, true);
+  }
 
-  const raw = await createHindiChatCompletion({
-    system: mode === "explain" ? explainSystem(language) : shortSystem(language),
-    user: `Mode: ${mode}\nQuestion: ${request.question}${followUp}\n\nBook text:\n${context}`,
-    maxTokens: mode === "explain" ? 900 : 400,
-    jsonObject: true,
-    errorMessage: "Could not answer from the book.",
-  });
-
-  const parsed = parseQaJson(raw);
-  if (!parsed) {
-    throw new Error("Sarvam returned an answer that could not be read.");
+  if (mode === "explain" && isLongerExplanation(parsed.answer, request.previousAnswer)) {
+    await writeExplainCache(request, language, parsed);
   }
 
   return { ...parsed, tier };
@@ -253,4 +451,5 @@ export function clearQaChunks(fileHash: string): void {
 
 export function resetQaMemoryForTests(): void {
   memoryChunks().clear();
+  memoryExplain().clear();
 }

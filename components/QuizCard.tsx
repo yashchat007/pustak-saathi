@@ -114,6 +114,7 @@ export function QuizCard({
           question: question.question,
           expected_answer: question.expected_answer,
           user_answer: userAnswer,
+          language,
         }),
       });
       const data = (await response.json()) as { stored?: boolean };

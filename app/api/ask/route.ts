@@ -1,7 +1,7 @@
 import type { AskResponse } from "@/lib/contracts";
 import { jsonError, readJsonBody } from "@/lib/http";
 import { isOutputLanguageId } from "@/lib/languages";
-import { askBook } from "@/lib/qa";
+import { askBook, readCachedExplainAnswer } from "@/lib/qa";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
 import { isFileHash } from "@/lib/validate";
@@ -55,6 +55,23 @@ export async function POST(request: Request): Promise<Response> {
   const previousQuote =
     typeof body.previousQuote === "string" ? body.previousQuote.slice(0, MAX_ASK_QUOTE_CHARS) : undefined;
   const language = typeof body.language === "string" ? body.language : undefined;
+  const askRequest = {
+    fileHash,
+    question,
+    text,
+    mode,
+    previousQuestion,
+    previousAnswer,
+    previousQuote,
+    language,
+  } as const;
+
+  if (mode === "explain") {
+    const cached = await readCachedExplainAnswer(askRequest);
+    if (cached) {
+      return Response.json(cached);
+    }
+  }
 
   const quota = await consumePaidRouteQuota(request, "ask");
   if (!quota.ok) {
@@ -62,16 +79,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const result = await askBook({
-      fileHash,
-      question,
-      text,
-      mode,
-      previousQuestion,
-      previousAnswer,
-      previousQuote,
-      language,
-    });
+    const result = await askBook(askRequest);
     const response: AskResponse = result;
     return Response.json(response);
   } catch (error) {

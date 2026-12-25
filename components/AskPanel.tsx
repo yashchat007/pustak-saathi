@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { MicButton } from "@/components/MicButton";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
+import { LONG_BOOK_ASK_CHARS } from "@/lib/text-utils";
 
 const ASK_TIMEOUT_MS = 50_000;
+const LONG_ASK_TIMEOUT_MS = 120_000;
 
 type AskPanelProps = {
   fileHash: string;
@@ -31,10 +33,33 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
   const [busyMode, setBusyMode] = useState<"short" | "explain" | "audio" | null>(null);
   const [error, setError] = useState("");
   const [lastQuestion, setLastQuestion] = useState("");
+  const longBook = bookText.length > LONG_BOOK_ASK_CHARS;
+  const [preparing, setPreparing] = useState(longBook);
+
+  useEffect(() => {
+    if (!longBook) {
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/prepare-ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fileHash, text: bookText }),
+    })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) {
+          setPreparing(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fileHash, bookText, longBook]);
 
   async function ask(mode: "short" | "explain") {
     const asked = mode === "explain" ? lastQuestion || question.trim() : question.trim();
-    if (!asked || busy) {
+    if (!asked || busy || preparing) {
       return;
     }
     setBusy(true);
@@ -42,7 +67,10 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
     setError("");
     setAudio(null);
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), ASK_TIMEOUT_MS);
+    const timer = window.setTimeout(
+      () => controller.abort(),
+      longBook ? LONG_ASK_TIMEOUT_MS : ASK_TIMEOUT_MS,
+    );
     try {
       const response = await fetch("/api/ask", {
         method: "POST",
@@ -63,7 +91,11 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         throw new Error(await readError(response));
       }
       const data = (await response.json()) as AskResponse;
-      if (mode === "explain" && answer && data.answer.trim() === answer.answer.trim()) {
+      if (
+        mode === "explain" &&
+        answer &&
+        data.answer.trim().length <= answer.answer.trim().length
+      ) {
         throw new Error(
           "A longer explanation did not come back. Please try Explain this again.",
         );
@@ -121,6 +153,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
   return (
     <div className="ask stack">
       <h2>Ask the book</h2>
+      {preparing ? <p className="status">Preparing the book for questions...</p> : null}
       <label className="quiz-label" htmlFor="ask-question">
         किताब से पूछें
       </label>
@@ -129,11 +162,11 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           id="ask-question"
           className="quiz-input"
           value={question}
-          disabled={busy}
+          disabled={busy || preparing}
           onChange={(event) => setQuestion(event.target.value)}
         />
         <MicButton
-          disabled={busy}
+          disabled={busy || preparing}
           engine="saaras"
           language={language}
           onTranscript={setQuestion}
@@ -141,7 +174,12 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         />
       </div>
       <div className="actions">
-        <button className="button" type="button" disabled={busy || !question.trim()} onClick={() => void ask("short")}>
+        <button
+          className="button"
+          type="button"
+          disabled={busy || preparing || !question.trim()}
+          onClick={() => void ask("short")}
+        >
           {busy && busyMode === "short" ? "Asking..." : "Ask"}
         </button>
         {answer ? (

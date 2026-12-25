@@ -10,6 +10,14 @@ function parseRange(header: string | null, size: number): { start: number; end: 
   if (!match) {
     return null;
   }
+  if (!match[1] && match[2]) {
+    const suffix = Number(match[2]);
+    if (!Number.isInteger(suffix) || suffix <= 0) {
+      return null;
+    }
+    const start = Math.max(0, size - suffix);
+    return { start, end: size - 1 };
+  }
   const start = match[1] ? Number(match[1]) : 0;
   const end = match[2] ? Number(match[2]) : size - 1;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || start >= size) {

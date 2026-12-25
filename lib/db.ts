@@ -79,6 +79,20 @@ const SCHEMA_STATEMENTS = [
     embedding     JSONB NOT NULL,
     PRIMARY KEY (file_hash, chunk_index)
   )`,
+  `CREATE TABLE IF NOT EXISTS stored_audio_parts (
+    audio_hash    TEXT NOT NULL,
+    part          INTEGER NOT NULL,
+    mp3           BYTEA NOT NULL,
+    PRIMARY KEY (audio_hash, part)
+  )`,
+  `CREATE TABLE IF NOT EXISTS ask_explain_cache (
+    cache_key     TEXT PRIMARY KEY,
+    answer        TEXT NOT NULL,
+    quote         TEXT NOT NULL,
+    found         BOOLEAN NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `ALTER TABLE missed_questions ADD COLUMN IF NOT EXISTS language TEXT`,
 ];
 
 type Queryable = {

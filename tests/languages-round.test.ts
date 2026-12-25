@@ -316,6 +316,18 @@ describe("audio range requests", () => {
     assert.equal(response.headers.get("Content-Range"), "bytes 0-3/10");
     assert.equal(await response.text(), "abcd");
   });
+
+  it("returns the last bytes for a suffix range", async () => {
+    saveMemoryAudio("abcdef123456", [Buffer.from("abcdefghij")]);
+    const response = await audioGet(
+      new Request("http://127.0.0.1/api/audio?hash=abcdef123456&part=0", {
+        headers: { range: "bytes=-4" },
+      }),
+    );
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("Content-Range"), "bytes 6-9/10");
+    assert.equal(await response.text(), "ghij");
+  });
 });
 
 describe("quiz language checks", () => {
@@ -393,6 +405,9 @@ describe("UI fixes from the live audit", () => {
     const player = await readFile(new URL("../components/AudioPlayer.tsx", import.meta.url), "utf8");
     assert.match(home, /pdfChosen \?/);
     assert.match(home, /disabled=\{busy \|\| !bookText \|\| Boolean\(summary\)\}/);
+    assert.match(home, /Retry audio/);
+    assert.match(home, /Retry quiz/);
+    assert.match(home, /requestIsCurrent/);
     assert.match(home, /OUTPUT_LANGUAGE_IDS/);
     assert.match(quiz, /Finish/);
     assert.match(review, /fixedIds/);

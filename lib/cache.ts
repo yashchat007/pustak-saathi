@@ -43,6 +43,7 @@ export async function invalidateDerivedBookCache(fileHash: string): Promise<void
     [fileHash],
   );
   await query("DELETE FROM audio_parts WHERE file_hash=$1", [fileHash]);
+  await query("DELETE FROM stored_audio_parts WHERE audio_hash=$1", [fileHash]);
   await invalidateLangBookCache(fileHash);
 }
 
@@ -149,15 +150,73 @@ export async function getAudioPart(fileHash: string, part: number): Promise<Buff
     [fileHash, part],
   );
   const mp3 = rows?.[0]?.mp3;
-  return mp3 ?? null;
+  if (mp3) {
+    return mp3;
+  }
+  const stored = await query<{ mp3: Buffer }>(
+    "SELECT mp3 FROM stored_audio_parts WHERE audio_hash = $1 AND part = $2",
+    [fileHash, part],
+  );
+  return stored?.[0]?.mp3 ?? null;
 }
 
 export async function getCachedAudioPartCount(fileHash: string): Promise<number | null> {
   const book = await getCachedBook(fileHash);
-  if (!book || book.audio_parts < 1) {
+  if (book && book.audio_parts > 0) {
+    return book.audio_parts;
+  }
+  const stored = await query<{ count: string | number }>(
+    "SELECT COUNT(*)::int AS count FROM stored_audio_parts WHERE audio_hash = $1",
+    [fileHash],
+  );
+  const count = Number(stored?.[0]?.count ?? 0);
+  return count > 0 ? count : null;
+}
+
+export async function saveDetachedAudioParts(audioHash: string, parts: Buffer[]): Promise<boolean> {
+  const existing = await getCachedAudioPartCount(audioHash);
+  if (existing && existing > 0) {
+    return true;
+  }
+
+  for (const [index, mp3] of parts.entries()) {
+    const saved = await query(
+      `INSERT INTO stored_audio_parts (audio_hash, part, mp3)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (audio_hash, part) DO NOTHING`,
+      [audioHash, index, mp3],
+    );
+    if (!saved) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function getCachedExplain(
+  cacheKey: string,
+): Promise<{ answer: string; quote: string; found: boolean } | null> {
+  const rows = await query<{ answer: string; quote: string; found: boolean }>(
+    "SELECT answer, quote, found FROM ask_explain_cache WHERE cache_key = $1",
+    [cacheKey],
+  );
+  const row = rows?.[0];
+  if (!row?.answer?.trim()) {
     return null;
   }
-  return book.audio_parts;
+  return { answer: row.answer.trim(), quote: row.quote?.trim() ?? "", found: row.found !== false };
+}
+
+export async function saveCachedExplain(
+  cacheKey: string,
+  value: { answer: string; quote: string; found: boolean },
+): Promise<void> {
+  await query(
+    `INSERT INTO ask_explain_cache (cache_key, answer, quote, found)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (cache_key) DO NOTHING`,
+    [cacheKey, value.answer, value.quote, value.found],
+  );
 }
 
 export async function saveQuiz(fileHash: string, questions: unknown): Promise<void> {
@@ -260,6 +319,7 @@ export async function invalidateLangBookCache(fileHash: string): Promise<void> {
   for (const row of rows ?? []) {
     if (row.audio_hash) {
       await query("DELETE FROM audio_parts WHERE file_hash=$1", [row.audio_hash]);
+      await query("DELETE FROM stored_audio_parts WHERE audio_hash=$1", [row.audio_hash]);
     }
   }
   await query("DELETE FROM book_lang_cache WHERE file_hash=$1", [fileHash]);

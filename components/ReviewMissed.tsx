@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
+import { isOutputLanguageId, languageFromQuestionText } from "@/lib/languages";
 import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "@/lib/review-copy";
 
 type ReviewMissedProps = {
@@ -47,6 +48,16 @@ export function ReviewMissed({
   language = "hi",
   onProgressWarning,
 }: ReviewMissedProps) {
+  function missedLanguage(item: MissedQuestion): string {
+    if (isOutputLanguageId(item.language)) {
+      return item.language;
+    }
+    const detected = languageFromQuestionText(`${item.question} ${item.expected_answer}`);
+    if (detected === "hi" && language === "mr") {
+      return "mr";
+    }
+    return detected;
+  }
   const [items, setItems] = useState<MissedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, GradeVerdict>>({});
@@ -218,7 +229,7 @@ export function ReviewMissed({
                   micRefs.current[id] = handle;
                 }}
                 engine="dictate"
-                language={language}
+                language={missedLanguage(item)}
                 disabled={busyId === id || verdict === "correct"}
                 stopSignal={micStops[id] ?? 0}
                 onRecordingChange={(recording) => {

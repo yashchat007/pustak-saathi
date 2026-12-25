@@ -98,6 +98,7 @@ export type MissedQuestion = {
   expected_answer: string;
   user_answer: string;
   fixed: boolean;
+  language?: string | null;
 };
 
 export type MissedSaveRequest = {
@@ -106,6 +107,7 @@ export type MissedSaveRequest = {
   question: string;
   expected_answer: string;
   user_answer: string;
+  language?: string;
 };
 
 export type SampleBook = {

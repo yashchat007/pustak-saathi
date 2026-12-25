@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import {
   Fraunces,
   Noto_Sans_Bengali,
@@ -105,7 +106,7 @@ const fontClass = [
   notoOriya.variable,
 ].join(" ");
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={fontClass}>
       <body>{children}</body>

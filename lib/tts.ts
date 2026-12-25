@@ -5,6 +5,7 @@ import {
   getCachedBook,
   getCachedLangBook,
   saveAudioParts,
+  saveDetachedAudioParts,
   saveLangAudioMeta,
 } from "./cache";
 import type { TtsRequest, TtsResponse } from "./contracts";
@@ -111,12 +112,7 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
     for (const chunk of chunks) {
       parts.push(...(await synthesizeChunk(chunk, language)));
     }
-    const storedInDb = await saveAudioParts({
-      fileHash: storageHash,
-      title: request.title,
-      summary: request.text,
-      parts,
-    });
+    const storedInDb = await saveDetachedAudioParts(storageHash, parts);
     if (!storedInDb) {
       saveMemoryAudio(storageHash, parts);
     }
@@ -143,12 +139,15 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
     parts.push(...chunkParts);
   }
 
-  const storedInDb = await saveAudioParts({
-    fileHash: storageHash,
-    title: request.title,
-    summary: spokenText,
-    parts,
-  });
+  const storedInDb =
+    language === DEFAULT_OUTPUT_LANGUAGE
+      ? await saveAudioParts({
+          fileHash: storageHash,
+          title: request.title,
+          summary: spokenText,
+          parts,
+        })
+      : await saveDetachedAudioParts(storageHash, parts);
   if (!storedInDb) {
     saveMemoryAudio(storageHash, parts);
   }

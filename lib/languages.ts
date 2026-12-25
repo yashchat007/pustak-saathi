@@ -156,6 +156,21 @@ export function languageHasScript(text: string, language: OutputLanguageId): boo
   return OUTPUT_LANGUAGES[language].script.test(text);
 }
 
+export function languageFromQuestionText(text: string): OutputLanguageId {
+  for (const id of OUTPUT_LANGUAGE_IDS) {
+    if (id === "hi" || id === "mr") {
+      continue;
+    }
+    if (OUTPUT_LANGUAGES[id].script.test(text)) {
+      return id;
+    }
+  }
+  if (OUTPUT_LANGUAGES.hi.script.test(text)) {
+    return "hi";
+  }
+  return DEFAULT_OUTPUT_LANGUAGE;
+}
+
 export function summaryButtonLabel(language: OutputLanguageId): string {
   return `Get ${OUTPUT_LANGUAGES[language].englishName} summary`;
 }

@@ -125,6 +125,21 @@ function parseStoredEmbedding(value: unknown): number[] | null {
   return asVector(value);
 }
 
+export async function chunkEmbeddingsReady(fileHash: string, chunkCount: number): Promise<boolean> {
+  if (chunkCount < 1) {
+    return false;
+  }
+  const memory = getMemoryEmbeddings(fileHash);
+  if (memory && memory.length === chunkCount) {
+    return true;
+  }
+  const stored = await getChunkEmbeddings(fileHash);
+  if (stored.length !== chunkCount) {
+    return false;
+  }
+  return stored.every((row) => Boolean(parseStoredEmbedding(row.embedding)));
+}
+
 export async function loadOrCreateChunkEmbeddings(
   fileHash: string,
   chunks: string[],
