@@ -638,7 +638,7 @@ export function HomeApp() {
             }
           }
           if (nextLevel.length >= level.length) {
-            throw new Error(bilingual(copy.couldNotWriteSummary, "Could not write the summary."));
+            throw new Error(uiCopy(language).couldNotWriteSummary);
           }
           level = nextLevel.filter((part) => part.trim().length > 0);
         }
@@ -661,10 +661,10 @@ export function HomeApp() {
         return;
       }
       const message = isTimeoutError(error)
-        ? copy.requestTimeout
+        ? uiCopy(language).requestTimeout
         : error instanceof Error
           ? error.message
-          : bilingual(copy.couldNotWriteSummary, "Could not write the summary.");
+          : uiCopy(language).couldNotWriteSummary;
       setStatus({ kind: "error", message });
     }
   }
@@ -905,6 +905,7 @@ export function HomeApp() {
     },
   ) {
     const language = options?.language ?? outputLanguageId;
+    const copy = uiCopy(language);
     const gen = options?.gen ?? requestGen.current;
     const skipAudio = options?.skipAudio !== false;
     const quizPromise = options?.skipQuiz

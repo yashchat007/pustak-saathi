@@ -191,6 +191,17 @@ describe("language switch loads the new summary", () => {
     assert.match(switchBody, /clearQuiz\(\)/);
     assert.match(switchBody, /await runSummary\(bookText, fileHash, fileName, next, gen\)/);
   });
+
+  it("uses the newly chosen language for summary and quiz status text", async () => {
+    const home = await readFile(new URL("../components/HomeApp.tsx", import.meta.url), "utf8");
+    const runBody = home.slice(home.indexOf("async function runSummary"), home.indexOf("async function onShowEnglish"));
+    const finishBody = home.slice(home.indexOf("async function finishSummary"), home.indexOf("<main className=\"shell\">"));
+    assert.match(runBody, /uiCopy\(language\)\.requestTimeout/);
+    assert.match(runBody, /uiCopy\(language\)\.couldNotWriteSummary/);
+    assert.doesNotMatch(runBody, /copy\.requestTimeout/);
+    assert.match(finishBody, /const copy = uiCopy\(language\)/);
+    assert.match(finishBody, /copy\.summaryAndQuizReady/);
+  });
 });
 
 describe("output language copy", () => {
