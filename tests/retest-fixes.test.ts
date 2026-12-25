@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { POST as summarizePost } from "../app/api/summarize/route";
 import { lookupBookCache } from "../lib/book-cache";
 import { resetDbForTests } from "../lib/db";
 import {
@@ -8,7 +9,13 @@ import {
   summaryHasLeftoverEnglish,
   summaryNeedsRewrite,
 } from "../lib/languages";
-import { resetMemoryCacheForTests, saveMemoryLangQuiz, saveMemoryLangSummary } from "../lib/memory-cache";
+import {
+  getMemoryLangQuiz,
+  resetMemoryCacheForTests,
+  saveMemoryLangQuiz,
+  saveMemoryLangSummary,
+} from "../lib/memory-cache";
+import { makeQuizQuestions } from "../lib/quiz";
 import { parseQuizValue } from "../lib/quiz-parse";
 import {
   emptyQuizSession,
@@ -35,6 +42,19 @@ const bengaliQuestions = [
   { question: "কে রেগে গিয়েছিল?", expected_answer: "আমিনা" },
   { question: "গল্প কীভাবে শেষ হয়?", expected_answer: "হামিদ চিমটা নিয়ে ফিরেছিল" },
 ];
+
+function sameOrigin(url: string, init?: RequestInit): Request {
+  return new Request(url, {
+    ...init,
+    headers: {
+      "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
+      host: "127.0.0.1",
+      "x-forwarded-for": "203.0.113.88",
+      ...(init?.headers ?? {}),
+    },
+  });
+}
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.SARVAM_API_KEY;
@@ -101,6 +121,64 @@ describe("quiz copies stay at the source", () => {
     assert.equal(bengali.questions?.[0]?.question, "হামিদ কে?");
     assert.notEqual(tamil.questions?.[0]?.question, bengali.questions?.[0]?.question);
   });
+
+  it("does not return a concatenated memory quiz from the cache fallback", async () => {
+    const concatenated = [...tamilQuestions, ...tamilQuestions, ...tamilQuestions];
+    saveMemoryLangSummary("abcdef123456", "ta", "தமிழ் சுருக்கம்");
+    saveMemoryLangQuiz("abcdef123456", "ta", concatenated);
+
+    const cached = await lookupBookCache("abcdef123456", "ta");
+    assert.equal(cached.questions, null);
+
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: JSON.stringify({ questions: tamilQuestions }) } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const quiz = await makeQuizQuestions({
+      fileHash: "abcdef123456",
+      summary: "தமிழ் சுருக்கம்",
+      title: "ஈத்கா",
+      language: "ta",
+    });
+    assert.equal(quiz.questions.length, 5);
+    assert.equal(calls, 1);
+  });
+
+  it("keeps a saved quiz at five questions when the returned list is mutated", async () => {
+    saveMemoryLangSummary("abcdef123456", "ta", "தமிழ் சுருக்கம்");
+    saveMemoryLangQuiz("abcdef123456", "ta", tamilQuestions);
+    const first = getMemoryLangQuiz("abcdef123456", "ta");
+    assert.equal(first?.length, 5);
+    first?.push(tamilQuestions[0]!);
+    saveMemoryLangQuiz("abcdef123456", "ta", [...tamilQuestions, ...tamilQuestions]);
+
+    const cached = await lookupBookCache("abcdef123456", "ta");
+    assert.equal(cached.questions?.length, 5);
+    assert.equal(getMemoryLangQuiz("abcdef123456", "ta")?.length, 5);
+
+    const again = await makeQuizQuestions({
+      fileHash: "abcdef123456",
+      summary: "தமிழ் சுருக்கம்",
+      language: "ta",
+    });
+    assert.equal(again.cached, true);
+    assert.equal(again.questions.length, 5);
+  });
+
+  it("replaces the page quiz instead of appending when the same quiz arrives again", () => {
+    let session = replaceQuizSession({ questions: tamilQuestions }, "ta");
+    const afterListen = replaceQuizSession({ questions: tamilQuestions }, "ta");
+    const afterEnglish = replaceQuizSession({ questions: [...tamilQuestions, ...tamilQuestions] }, "ta");
+    session = afterListen;
+    assert.equal(session.questions?.length, 5);
+    assert.equal(afterEnglish.questions, null);
+    assert.equal(quizSessionVisible(session, "ta", "தமிழ் சுருக்கம்"), true);
+  });
 });
 
 describe("language switch loads the new summary", () => {
@@ -156,14 +234,62 @@ describe("output language copy", () => {
 });
 
 describe("leftover English in summaries", () => {
-  it("flags a Bengali summary that still contains the English word tame", () => {
+  it("flags a stray English word and allows titles, names, and acronyms", () => {
     assert.equal(summaryHasLeftoverEnglish("বাঘটিকে tame করা যায়নি।"), true);
     assert.equal(summaryNeedsRewrite("বাঘটিকে tame করা যায়নি।", "bn"), true);
     assert.equal(summaryHasLeftoverEnglish("বাঘটিকে বশ করা যায়নি।"), false);
     assert.equal(summaryNeedsRewrite("বাঘটিকে বশ করা যায়নি।", "bn"), false);
+    assert.equal(
+      summaryHasLeftoverEnglish("এটি The Little Prince-এর গল্প।", "The Little Prince is a book.", "The Little Prince"),
+      false,
+    );
+    assert.equal(summaryHasLeftoverEnglish("PDF এবং AI নিয়ে লেখা।"), false);
+    assert.equal(summaryNeedsRewrite("এটি The Little Prince-এর গল্প। PDF থেকে।", "bn", "The Little Prince", "The Little Prince"), false);
   });
 
-  it("rewrites once when the first Bengali summary leaves an English word", async () => {
+  it("serves a cached summary that contains The Little Prince with zero Sarvam calls", async () => {
+    const summary = "এটি The Little Prince-এর গল্প। রাজকুমার একটি গ্রহে থাকত।";
+    saveMemoryLangSummary("abcdef123456", "bn", summary);
+
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new Error("Sarvam should not be called for a cached title summary");
+    }) as typeof fetch;
+
+    const request = {
+      text: "The Little Prince lived on a small planet.",
+      fileHash: "abcdef123456",
+      title: "The Little Prince",
+      mode: "chunk" as const,
+      final: true,
+      language: "bn",
+    };
+    const first = await summarizeBookText(request);
+    const second = await summarizeBookText(request);
+    assert.equal(first.cached, true);
+    assert.equal(first.summary, summary);
+    assert.equal(second.summary, summary);
+    assert.equal(calls, 0);
+
+    const cached = await lookupBookCache("abcdef123456", "bn");
+    assert.equal(cached.summary, summary);
+
+    const response = await summarizePost(
+      sameOrigin("http://127.0.0.1/api/summarize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      }),
+    );
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as { cached: boolean; summary: string };
+    assert.equal(body.cached, true);
+    assert.equal(body.summary, summary);
+    assert.equal(calls, 0);
+  });
+
+  it("rewrites a stray word like tame once, then serves the saved summary with zero paid calls", async () => {
     let calls = 0;
     let system = "";
     globalThis.fetch = (async (_input, init) => {
@@ -177,21 +303,73 @@ describe("leftover English in summaries", () => {
       });
     }) as typeof fetch;
 
-    const result = await summarizeBookText({
+    const request = {
       text: "The tiger could not be tamed.",
       fileHash: "bbbbbb123456",
-      mode: "chunk",
+      title: "The Tiger",
+      mode: "chunk" as const,
       final: true,
       language: "bn",
-    });
+    };
+    const result = await summarizeBookText(request);
     assert.equal(calls, 2);
     assert.match(system, /English words/);
     assert.equal(result.summary, "বাঘটিকে বশ করা যায়নি।");
+
+    const cached = await lookupBookCache("bbbbbb123456", "bn");
+    assert.equal(cached.summary, "বাঘটিকে বশ করা যায়নি।");
+
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new Error("Sarvam should not be called after the summary is cached");
+    }) as typeof fetch;
+
+    const second = await summarizeBookText(request);
+    const third = await summarizeBookText(request);
+    assert.equal(second.cached, true);
+    assert.equal(third.cached, true);
+    assert.equal(second.summary, "বাঘটিকে বশ করা যায়নি।");
+    assert.equal(calls, 2);
+
+    const response = await summarizePost(
+      sameOrigin("http://127.0.0.1/api/summarize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+      }),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(calls, 2);
   });
 
-  it("does not serve a cached Bengali summary that still contains English", async () => {
-    saveMemoryLangSummary("abcdef123456", "bn", "বাঘটিকে tame করা যায়নি।");
-    const cached = await lookupBookCache("abcdef123456", "bn");
-    assert.equal(cached.summary, null);
+  it("saves and reuses a rewritten summary even if a few Latin words remain", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      const content = calls === 1 ? "বাঘটিকে tame করা যায়নি।" : "বাঘটিকে tame করা যায়নি।";
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const request = {
+      text: "The tiger could not be tamed.",
+      fileHash: "cccccc123456",
+      mode: "chunk" as const,
+      final: true,
+      language: "bn",
+    };
+    const result = await summarizeBookText(request);
+    assert.equal(calls, 2);
+    assert.equal(result.summary, "বাঘটিকে tame করা যায়নি।");
+
+    const cached = await lookupBookCache("cccccc123456", "bn");
+    assert.equal(cached.summary, "বাঘটিকে tame করা যায়নি।");
+
+    const again = await summarizeBookText(request);
+    assert.equal(again.cached, true);
+    assert.equal(again.summary, "বাঘটিকে tame করা যায়নি।");
+    assert.equal(calls, 2);
   });
 });

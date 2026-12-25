@@ -14,7 +14,6 @@ import {
   languageUsesDevanagari,
   outputLanguage,
   parseOutputLanguage,
-  summaryHasLeftoverEnglish,
   summaryNeedsRewrite,
 } from "./languages";
 import {
@@ -69,7 +68,13 @@ function combineSystem(language: string): string {
   ].join(" ");
 }
 
-async function writeSummary(system: string, user: string, maxTokens: number, language: string): Promise<string> {
+async function writeSummary(
+  system: string,
+  user: string,
+  maxTokens: number,
+  language: string,
+  title?: string,
+): Promise<string> {
   const summary = await createHindiChatCompletion({
     system,
     user,
@@ -77,7 +82,7 @@ async function writeSummary(system: string, user: string, maxTokens: number, lan
     errorMessage: "Could not write the summary.",
   });
   const id = parseOutputLanguage(language);
-  if (!summaryNeedsRewrite(summary, id)) {
+  if (!summaryNeedsRewrite(summary, id, user, title ?? "")) {
     return summary;
   }
   const rewritten = await createHindiChatCompletion({
@@ -86,18 +91,12 @@ async function writeSummary(system: string, user: string, maxTokens: number, lan
     maxTokens,
     errorMessage: "Could not write the summary.",
   });
-  if (summaryNeedsRewrite(rewritten, id)) {
-    throw new Error("Could not write the summary.");
-  }
   return rewritten;
 }
 
 function usableCachedSummary(summary: string | null | undefined): string | null {
   const text = summary?.trim() ?? "";
-  if (!text || summaryHasLeftoverEnglish(text)) {
-    return null;
-  }
-  return text;
+  return text || null;
 }
 
 export async function chunkSummaryKey(text: string, languageRaw?: string): Promise<string> {
@@ -159,6 +158,7 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
       request.text,
       request.mode === "combine" ? 1500 : 500,
       language,
+      request.title,
     );
 
     await saveChunkSummary(chunkHash, summary);

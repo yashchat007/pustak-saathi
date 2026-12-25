@@ -220,14 +220,61 @@ export function summaryHasUnexpectedDevanagari(text: string, language: OutputLan
   return !languageUsesDevanagari(language) && hasDevanagari(text);
 }
 
-const LATIN_WORD = /[A-Za-z]{3,}/;
+const LATIN_TOKEN = /[A-Za-z][A-Za-z0-9]*/g;
+const COMMON_ACRONYMS = new Set(["AI", "API", "CSS", "GPS", "HTML", "ID", "JSON", "OK", "PDF", "TTS", "TV", "URL", "USB"]);
 
-export function summaryHasLeftoverEnglish(text: string): boolean {
-  return LATIN_WORD.test(text);
+function latinTokens(text: string): string[] {
+  return text.match(LATIN_TOKEN) ?? [];
 }
 
-export function summaryNeedsRewrite(text: string, language: OutputLanguageId): boolean {
-  return summaryHasUnexpectedDevanagari(text, language) || summaryHasLeftoverEnglish(text);
+function isAcronym(word: string): boolean {
+  return COMMON_ACRONYMS.has(word.toUpperCase()) || (/^[A-Z0-9]{2,}$/.test(word) && /[A-Z]/.test(word));
+}
+
+function isProperNounOrTitleWord(word: string): boolean {
+  return /^[A-Z]/.test(word);
+}
+
+export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {
+  const allow = new Set<string>();
+  for (const word of latinTokens(`${title}\n${sourceText}`)) {
+    if (word.length < 2) {
+      continue;
+    }
+    if (isProperNounOrTitleWord(word) || isAcronym(word)) {
+      allow.add(word.toLowerCase());
+    }
+  }
+  return allow;
+}
+
+export function leftoverEnglishWords(text: string, sourceText = "", title = ""): string[] {
+  const allow = sourceNameAllowlist(sourceText, title);
+  return latinTokens(text).filter((word) => {
+    if (word.length < 3) {
+      return false;
+    }
+    if (isAcronym(word) || isProperNounOrTitleWord(word)) {
+      return false;
+    }
+    if (allow.has(word.toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function summaryHasLeftoverEnglish(text: string, sourceText = "", title = ""): boolean {
+  return leftoverEnglishWords(text, sourceText, title).length >= 1;
+}
+
+export function summaryNeedsRewrite(
+  text: string,
+  language: OutputLanguageId,
+  sourceText = "",
+  title = "",
+): boolean {
+  return summaryHasUnexpectedDevanagari(text, language) || summaryHasLeftoverEnglish(text, sourceText, title);
 }
 
 export function isDocLanguageCode(value: unknown): value is DocLanguageCode {

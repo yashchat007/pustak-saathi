@@ -61,7 +61,8 @@ export async function readCachedQuiz(request: QuizRequest): Promise<QuizResponse
   const language = parseOutputLanguage(request.language);
   if (language === DEFAULT_OUTPUT_LANGUAGE) {
     const cachedBook = await getCachedBook(request.fileHash);
-    const cachedQuestions = parseQuizValue(cachedBook?.quiz_json, language) ?? getMemoryQuiz(request.fileHash);
+    const cachedQuestions =
+      parseQuizValue(cachedBook?.quiz_json, language) ?? parseQuizValue(getMemoryQuiz(request.fileHash), language);
     if (cachedQuestions) {
       return { questions: cachedQuestions, cached: true };
     }
@@ -70,7 +71,8 @@ export async function readCachedQuiz(request: QuizRequest): Promise<QuizResponse
 
   const cachedBook = await getCachedLangBook(request.fileHash, language);
   const cachedQuestions =
-    parseQuizValue(cachedBook?.quiz_json, language) ?? getMemoryLangQuiz(request.fileHash, language);
+    parseQuizValue(cachedBook?.quiz_json, language) ??
+    parseQuizValue(getMemoryLangQuiz(request.fileHash, language), language);
   if (cachedQuestions) {
     return { questions: cachedQuestions, cached: true };
   }
