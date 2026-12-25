@@ -232,19 +232,26 @@ export function HomeApp() {
     if (!cached.summary) {
       return;
     }
-    if (cached.questions && cached.audioParts > 0) {
+    if (cached.questions) {
       setAudioFailed(false);
       setQuizFailed(false);
-      setStatus({ kind: "ok", message: "Saved summary, audio, and quiz are ready." });
+      setStatus({
+        kind: "ok",
+        message:
+          cached.audioParts > 0
+            ? "Saved summary, audio, and quiz are ready."
+            : "Saved summary and quiz are ready. Press Listen to hear the summary.",
+      });
       return;
     }
     setStatus({
       kind: "working",
-      message: `Making the ${outputLanguage(language).englishName} audio and quiz...`,
+      message: `Making the ${outputLanguage(language).englishName} quiz...`,
     });
     await finishSummary(cached.summary, hash, title, {
-      skipQuiz: Boolean(cached.questions),
-      skipAudio: cached.audioParts > 0,
+      skipQuiz: false,
+      skipAudio: true,
+      audioReady: cached.audioParts > 0,
       language,
       gen,
     });
@@ -456,18 +463,25 @@ export function HomeApp() {
             setAudio({ hash: cached.audioHash, parts: cached.audioParts, cached: true });
           }
 
-          if (cached.questions && cached.audioParts > 0) {
-            setStatus({ kind: "ok", message: "Saved summary, audio, and quiz are ready." });
+          if (cached.questions) {
+            setStatus({
+              kind: "ok",
+              message:
+                cached.audioParts > 0
+                  ? "Saved summary, audio, and quiz are ready."
+                  : "Saved summary and quiz are ready. Press Listen to hear the summary.",
+            });
             return;
           }
 
           setStatus({
             kind: "working",
-            message: `Making the ${outputLanguage(language).englishName} audio and quiz...`,
+            message: `Making the ${outputLanguage(language).englishName} quiz...`,
           });
           await finishSummary(cached.summary, hash, title, {
-            skipQuiz: Boolean(cached.questions),
-            skipAudio: cached.audioParts > 0,
+            skipQuiz: false,
+            skipAudio: true,
+            audioReady: cached.audioParts > 0,
             language,
             gen,
           });
@@ -562,9 +576,9 @@ export function HomeApp() {
       setSummary(finalSummary);
       setStatus({
         kind: "working",
-        message: `Making the ${outputLanguage(language).englishName} audio and quiz...`,
+        message: `Making the ${outputLanguage(language).englishName} quiz...`,
       });
-      await finishSummary(finalSummary, hash, title, { language, gen });
+      await finishSummary(finalSummary, hash, title, { language, gen, skipAudio: true });
     } catch (error) {
       if (!requestIsCurrent(gen)) {
         return;
@@ -589,6 +603,7 @@ export function HomeApp() {
       return;
     }
 
+    const gen = requestGen.current;
     setTranslateStatus({ kind: "working", message: "Translating the summary into English..." });
     try {
       const response = await fetch("/api/translate", {
@@ -596,14 +611,23 @@ export function HomeApp() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: summary, fileHash, language: outputLanguageId }),
       });
+      if (!requestIsCurrent(gen)) {
+        return;
+      }
       if (!response.ok) {
         throw new Error(await readError(response));
       }
       const data = (await response.json()) as TranslateResponse;
+      if (!requestIsCurrent(gen)) {
+        return;
+      }
       setEnglishSummary(data.translated_text);
       setShowEnglish(true);
       setTranslateStatus({ kind: "idle", message: "" });
     } catch (error) {
+      if (!requestIsCurrent(gen)) {
+        return;
+      }
       const message =
         error instanceof Error ? error.message : "Could not translate the summary into English.";
       setTranslateStatus({ kind: "error", message });
@@ -649,8 +673,8 @@ export function HomeApp() {
     setStatus({ kind: "idle", message: "" });
   }
 
-  async function onRetryAudio() {
-    if (!summary || !fileHash || !fileName || busy) {
+  async function onListen() {
+    if (!summary || !fileHash || !fileName || busy || audio) {
       return;
     }
     const gen = requestGen.current;
@@ -665,6 +689,10 @@ export function HomeApp() {
       language: outputLanguageId,
       gen,
     });
+  }
+
+  async function onRetryAudio() {
+    await onListen();
   }
 
   async function onRetryQuiz() {
@@ -741,10 +769,17 @@ export function HomeApp() {
     finalSummary: string,
     hash: string,
     title: string,
-    options?: { skipQuiz?: boolean; skipAudio?: boolean; language?: OutputLanguageId; gen?: number },
+    options?: {
+      skipQuiz?: boolean;
+      skipAudio?: boolean;
+      audioReady?: boolean;
+      language?: OutputLanguageId;
+      gen?: number;
+    },
   ) {
     const language = options?.language ?? outputLanguageId;
     const gen = options?.gen ?? requestGen.current;
+    const skipAudio = options?.skipAudio !== false;
     const quizPromise = options?.skipQuiz
       ? Promise.resolve(null)
       : fetch("/api/quiz", {
@@ -758,7 +793,7 @@ export function HomeApp() {
           }),
         });
 
-    const ttsPromise = options?.skipAudio
+    const ttsPromise = skipAudio
       ? Promise.resolve(null)
       : fetch("/api/tts", {
           method: "POST",
@@ -804,7 +839,7 @@ export function HomeApp() {
     }
 
     let audioError = "";
-    if (!options?.skipAudio) {
+    if (!skipAudio) {
       if (ttsSettled.status === "fulfilled" && ttsSettled.value) {
         try {
           const ttsResponse = ttsSettled.value;
@@ -831,7 +866,18 @@ export function HomeApp() {
     }
 
     const quizStillMissing = Boolean(quizError) || (Boolean(options?.skipQuiz) && quizFailed);
-    const audioStillMissing = Boolean(audioError) || (Boolean(options?.skipAudio) && audioFailed);
+    const audioStillMissing = Boolean(audioError);
+    const audioReady = Boolean(options?.audioReady) || Boolean(audio);
+
+    if (skipAudio && audioFailed && !audioError) {
+      setStatus({
+        kind: "ok",
+        message: quizStillMissing
+          ? `सारांश तैयार है। Audio could not be made: Please retry audio. Quiz could not be made: ${quizError || "Please retry quiz."}`
+          : "सारांश तैयार है। Audio could not be made: Please retry audio.",
+      });
+      return;
+    }
 
     if (audioStillMissing) {
       setStatus({
@@ -843,11 +889,23 @@ export function HomeApp() {
       return;
     }
 
+    if (!skipAudio) {
+      setStatus({
+        kind: "ok",
+        message: quizStillMissing
+          ? `सारांश और ऑडियो तैयार हैं। Quiz could not be made: ${quizError || "Please retry quiz."}`
+          : "Summary, audio, and quiz are ready.",
+      });
+      return;
+    }
+
     setStatus({
       kind: "ok",
       message: quizStillMissing
-        ? `सारांश और ऑडियो तैयार हैं। Quiz could not be made: ${quizError || "Please retry quiz."}`
-        : "Summary, audio, and quiz are ready.",
+        ? `सारांश तैयार है। Quiz could not be made: ${quizError || "Please retry quiz."}`
+        : audioReady
+          ? "Summary, audio, and quiz are ready."
+          : "Summary and quiz are ready. Press Listen to hear the summary.",
     });
   }
 
@@ -937,8 +995,13 @@ export function HomeApp() {
           </p>
         ) : null}
 
-        {summary && (audioFailed || quizFailed) ? (
+        {summary && (!audio || audioFailed || quizFailed) ? (
           <div className="actions">
+            {summary && !audio && !audioFailed ? (
+              <button className="button secondary" type="button" disabled={busy} onClick={() => void onListen()}>
+                Listen
+              </button>
+            ) : null}
             {audioFailed ? (
               <button className="button secondary" type="button" disabled={busy} onClick={() => void onRetryAudio()}>
                 Retry audio

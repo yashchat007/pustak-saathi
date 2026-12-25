@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { MicButton } from "@/components/MicButton";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
@@ -35,6 +35,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
   const [lastQuestion, setLastQuestion] = useState("");
   const longBook = bookText.length > LONG_BOOK_ASK_CHARS;
   const [preparing, setPreparing] = useState(longBook);
+  const audioRequest = useRef(0);
 
   useEffect(() => {
     if (!longBook) {
@@ -62,6 +63,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
     if (!asked || busy || preparing) {
       return;
     }
+    audioRequest.current += 1;
     setBusy(true);
     setBusyMode(mode);
     setError("");
@@ -123,6 +125,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
     if (!answer?.answer || busy) {
       return;
     }
+    const gen = audioRequest.current;
     setBusy(true);
     setBusyMode("audio");
     setError("");
@@ -138,15 +141,27 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           language,
         }),
       });
+      if (gen !== audioRequest.current) {
+        return;
+      }
       if (!response.ok) {
         throw new Error(await readError(response));
       }
-      setAudio((await response.json()) as TtsResponse);
+      const data = (await response.json()) as TtsResponse;
+      if (gen !== audioRequest.current) {
+        return;
+      }
+      setAudio(data);
     } catch (caught) {
+      if (gen !== audioRequest.current) {
+        return;
+      }
       setError(caught instanceof Error ? caught.message : "उत्तर की आवाज़ नहीं बन सकी। Could not speak the answer.");
     } finally {
-      setBusy(false);
-      setBusyMode(null);
+      if (gen === audioRequest.current) {
+        setBusy(false);
+        setBusyMode(null);
+      }
     }
   }
 

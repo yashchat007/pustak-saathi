@@ -1,5 +1,6 @@
 import { clearMemoryAudio, getMemoryAudioPartCount } from "./audio-store";
 import {
+  getCachedAudioPartCount,
   getCachedBook,
   getCachedLangBook,
   invalidateDerivedBookCache,
@@ -65,11 +66,20 @@ export async function lookupBookCache(
   const questions =
     parseQuizValue(langCached?.quiz_json, language) ?? getMemoryLangQuiz(fileHash, language);
   const memoryAudio = getMemoryLangAudio(fileHash, language);
-  const audioParts =
+  let audioParts =
     (langCached?.audio_parts && langCached.audio_parts > 0 ? langCached.audio_parts : null) ??
     memoryAudio?.audioParts ??
     0;
-  const audioHash = langCached?.audio_hash || memoryAudio?.audioHash || null;
+  let audioHash = langCached?.audio_hash || memoryAudio?.audioHash || null;
+  if (audioParts < 1) {
+    const storageHash = await summaryAudioStorageHash(fileHash, language);
+    const storedParts =
+      (await getCachedAudioPartCount(storageHash)) ?? getMemoryAudioPartCount(storageHash) ?? 0;
+    if (storedParts > 0) {
+      audioParts = storedParts;
+      audioHash = storageHash;
+    }
+  }
 
   return {
     summary: summary || null,
