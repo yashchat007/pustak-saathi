@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { allowVisitorMint, visitorIdFromRequest } from "./lib/rate-limit";
-import { isPageLoad, mintSignedVisitorCookie, VISITOR_COOKIE } from "./lib/visitor-cookie";
+import { isDocumentNavigation, mintSignedVisitorCookie, VISITOR_COOKIE } from "./lib/visitor-cookie";
 
 export async function proxy(request: NextRequest) {
   const response = NextResponse.next();
-  if (!isPageLoad(request.method, request.nextUrl.pathname)) {
+  if (!isDocumentNavigation(request)) {
     return response;
   }
   if (visitorIdFromRequest(request)) {

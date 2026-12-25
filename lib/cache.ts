@@ -98,6 +98,16 @@ export async function saveSummary(options: {
   );
 }
 
+export async function replaceSummary(fileHash: string, summary: string): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, summary_hi)
+     VALUES ($1, $2)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET summary_hi = EXCLUDED.summary_hi`,
+    [fileHash, summary],
+  );
+}
+
 export async function saveAudioParts(options: {
   fileHash: string;
   title?: string;
@@ -229,6 +239,16 @@ export async function saveQuiz(fileHash: string, questions: unknown): Promise<vo
   );
 }
 
+export async function replaceQuiz(fileHash: string, questions: unknown): Promise<void> {
+  await query(
+    `INSERT INTO books_cache (file_hash, quiz_json)
+     VALUES ($1, $2::jsonb)
+     ON CONFLICT (file_hash) DO UPDATE
+     SET quiz_json = EXCLUDED.quiz_json`,
+    [fileHash, JSON.stringify(questions)],
+  );
+}
+
 export type CachedLangBook = {
   file_hash: string;
   language: string;
@@ -264,6 +284,16 @@ export async function saveLangSummary(
   );
 }
 
+export async function replaceLangSummary(fileHash: string, language: string, summary: string): Promise<void> {
+  await query(
+    `INSERT INTO book_lang_cache (file_hash, language, summary)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (file_hash, language) DO UPDATE
+     SET summary = EXCLUDED.summary`,
+    [fileHash, language, summary],
+  );
+}
+
 export async function saveLangEnglishSummary(
   fileHash: string,
   language: string,
@@ -288,6 +318,20 @@ export async function saveLangQuiz(
      VALUES ($1, $2, $3::jsonb)
      ON CONFLICT (file_hash, language) DO UPDATE
      SET quiz_json = COALESCE(book_lang_cache.quiz_json, EXCLUDED.quiz_json)`,
+    [fileHash, language, JSON.stringify(questions)],
+  );
+}
+
+export async function replaceLangQuiz(
+  fileHash: string,
+  language: string,
+  questions: unknown,
+): Promise<void> {
+  await query(
+    `INSERT INTO book_lang_cache (file_hash, language, quiz_json)
+     VALUES ($1, $2, $3::jsonb)
+     ON CONFLICT (file_hash, language) DO UPDATE
+     SET quiz_json = EXCLUDED.quiz_json`,
     [fileHash, language, JSON.stringify(questions)],
   );
 }

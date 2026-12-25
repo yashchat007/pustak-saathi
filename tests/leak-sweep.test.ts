@@ -50,7 +50,7 @@ describe("capitalised leftover English", () => {
   });
 
   it("keeps a title and a source character name", () => {
-    const source = "Hamid went to the fair. The Little Prince lived on a small planet.";
+    const source = "Then Hamid went to the fair. The Little Prince lived on a small planet.";
     assert.equal(
       summaryHasLeftoverEnglish("இது The Little Prince கதை. Hamid சந்தைக்குச் சென்றான்.", source, "The Little Prince"),
       false,

@@ -1064,7 +1064,6 @@ export function HomeApp() {
 
         <label className="language-choice">
           {copy.scannedPdfLanguage}
-          <span>{copy.scannedPdfLanguage}</span>
           <select
             value={bookLanguage}
             disabled={busy}

@@ -2,6 +2,8 @@ import {
   getCachedBook,
   getCachedChunkSummary,
   getCachedLangBook,
+  replaceLangSummary,
+  replaceSummary,
   saveChunkSummary,
   saveLangSummary,
   saveSummary,
@@ -23,6 +25,8 @@ import {
   getMemoryLangSummary,
   getMemorySummary,
   getMemoryTitle,
+  replaceMemoryLangSummary,
+  replaceMemorySummary,
   saveMemoryChunkSummary,
   saveMemoryLangSummary,
   saveMemorySummary,
@@ -140,6 +144,24 @@ function presentCachedSummary(
   return cleanUserFacingText(summary, id, sourceText, title);
 }
 
+async function persistCleanedSummary(
+  fileHash: string,
+  language: string,
+  stored: string,
+  shown: string,
+): Promise<void> {
+  if (!fileHash || !shown || shown === stored) {
+    return;
+  }
+  if (parseOutputLanguage(language) === DEFAULT_OUTPUT_LANGUAGE) {
+    await replaceSummary(fileHash, shown);
+    replaceMemorySummary(fileHash, shown);
+    return;
+  }
+  await replaceLangSummary(fileHash, language, shown);
+  replaceMemoryLangSummary(fileHash, language, shown);
+}
+
 export async function chunkSummaryKey(text: string, languageRaw?: string): Promise<string> {
   const language = parseOutputLanguage(languageRaw);
   if (language === DEFAULT_OUTPUT_LANGUAGE) {
@@ -159,8 +181,10 @@ export async function readCachedSummary(request: SummarizeRequest): Promise<Summ
         (await getCachedBook(request.fileHash))?.summary_hi || getMemorySummary(request.fileHash),
       );
       if (cached) {
+        const summary = presentCachedSummary(cached, language, allow.sourceText, allow.title);
+        await persistCleanedSummary(request.fileHash, language, cached, summary);
         return {
-          summary: presentCachedSummary(cached, language, allow.sourceText, allow.title),
+          summary,
           cached: true,
         };
       }
@@ -170,8 +194,10 @@ export async function readCachedSummary(request: SummarizeRequest): Promise<Summ
           getMemoryLangSummary(request.fileHash, language),
       );
       if (cached) {
+        const summary = presentCachedSummary(cached, language, allow.sourceText, allow.title);
+        await persistCleanedSummary(request.fileHash, language, cached, summary);
         return {
-          summary: presentCachedSummary(cached, language, allow.sourceText, allow.title),
+          summary,
           cached: true,
         };
       }

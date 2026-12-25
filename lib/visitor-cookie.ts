@@ -50,9 +50,14 @@ export function mintSignedVisitorCookie(): string | null {
   return signVisitorId(randomUUID());
 }
 
-export function isPageLoad(method: string, pathname: string): boolean {
-  if (method !== "GET" && method !== "HEAD") {
+export function isDocumentNavigation(request: Request): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") {
     return false;
   }
-  return !pathname.startsWith("/api/");
+  const dest = request.headers.get("sec-fetch-dest")?.trim().toLowerCase() ?? "";
+  if (dest) {
+    return dest === "document";
+  }
+  const pathname = new URL(request.url).pathname;
+  return pathname === "/" || pathname === "";
 }

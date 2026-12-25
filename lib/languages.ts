@@ -227,83 +227,105 @@ function latinTokens(text: string): string[] {
   return text.match(LATIN_TOKEN) ?? [];
 }
 
-function isAcronym(word: string): boolean {
-  return COMMON_ACRONYMS.has(word.toUpperCase()) || (/^[A-Z0-9]{2,}$/.test(word) && /[A-Z]/.test(word));
+function sourceAcronyms(sourceText: string, title: string): Set<string> {
+  const found = new Set<string>();
+  for (const word of [...latinTokens(sourceText), ...latinTokens(title)]) {
+    if (/^[A-Z0-9]{2,}$/.test(word) && /[A-Z]/.test(word)) {
+      found.add(word);
+    }
+  }
+  return found;
+}
+
+function isAllowedAcronym(word: string, sourceText: string, title: string): boolean {
+  if (COMMON_ACRONYMS.has(word.toUpperCase())) {
+    return true;
+  }
+  return sourceAcronyms(sourceText, title).has(word);
 }
 
 const COMMON_ENGLISH = new Set([
-  "a",
-  "an",
-  "the",
-  "and",
-  "or",
-  "but",
-  "if",
-  "of",
-  "to",
-  "in",
-  "on",
-  "at",
-  "by",
-  "for",
-  "with",
-  "from",
-  "as",
-  "is",
-  "was",
-  "are",
-  "were",
-  "be",
-  "been",
-  "this",
-  "that",
-  "these",
-  "those",
-  "it",
-  "its",
-  "he",
-  "she",
-  "they",
-  "we",
-  "you",
-  "his",
-  "her",
-  "their",
-  "not",
-  "no",
-  "yes",
-  "tame",
-  "tamed",
+  "a", "an", "the", "and", "or", "but", "if", "of", "to", "in", "on", "at", "by", "for", "with", "from",
+  "as", "is", "was", "are", "were", "be", "been", "being", "am", "this", "that", "these", "those", "it",
+  "its", "he", "she", "they", "we", "you", "i", "his", "her", "their", "them", "him", "us", "our", "your",
+  "my", "me", "not", "no", "yes", "do", "does", "did", "done", "have", "has", "had", "will", "would",
+  "can", "could", "shall", "should", "may", "might", "must", "than", "then", "there", "here", "where",
+  "when", "what", "which", "who", "whom", "whose", "why", "how", "all", "any", "each", "every", "few",
+  "more", "most", "other", "some", "such", "only", "own", "same", "so", "too", "very", "just", "also",
+  "into", "over", "after", "before", "about", "again", "once", "because", "while", "during", "without",
+  "through", "between", "under", "above", "below", "up", "down", "out", "off", "away", "back", "still",
+  "even", "ever", "never", "always", "often", "already", "however", "suddenly", "therefore", "though",
+  "although", "until", "since", "upon", "among", "across", "along", "around", "behind", "beside",
+  "tame", "tamed", "little", "prince", "tiger", "hello", "good", "bad", "big", "small", "long", "short",
+  "new", "old", "first", "last", "next", "many", "much", "well", "now", "then", "come", "came", "go",
+  "went", "gone", "see", "saw", "seen", "make", "made", "take", "took", "taken", "give", "gave",
+  "know", "knew", "known", "think", "thought", "say", "said", "tell", "told", "look", "looked",
+  "want", "wanted", "need", "needed", "like", "liked", "love", "loved", "live", "lived", "day",
+  "night", "man", "woman", "boy", "girl", "child", "children", "people", "time", "year", "way",
+  "life", "world", "home", "house", "book", "story", "king", "queen", "father", "mother", "friend",
 ]);
 
-function appearsOnlyAsName(sourceText: string, lower: string): boolean {
-  let sawName = false;
-  for (const word of latinTokens(sourceText)) {
-    if (word.toLowerCase() !== lower) {
-      continue;
-    }
-    if (isAcronym(word) || /^[A-Z]/.test(word)) {
-      sawName = true;
-      continue;
-    }
+function isSentenceOrQuoteStart(text: string, index: number): boolean {
+  let cursor = index - 1;
+  while (cursor >= 0 && /\s/.test(text[cursor] ?? "")) {
+    cursor -= 1;
+  }
+  if (cursor < 0) {
+    return true;
+  }
+  const previous = text[cursor] ?? "";
+  return /[.!?\n"'“‘«]/.test(previous);
+}
+
+function appearsAsMidSentenceName(sourceText: string, lower: string): boolean {
+  if (COMMON_ENGLISH.has(lower)) {
     return false;
+  }
+  let sawName = false;
+  const pattern = new RegExp(LATIN_TOKEN.source, "g");
+  let match = pattern.exec(sourceText);
+  while (match) {
+    const word = match[0];
+    if (word.toLowerCase() === lower) {
+      if (word !== word.toLowerCase() && !isSentenceOrQuoteStart(sourceText, match.index) && /^[A-Z]/.test(word)) {
+        sawName = true;
+      } else if (word === word.toLowerCase()) {
+        return false;
+      }
+    }
+    match = pattern.exec(sourceText);
   }
   return sawName;
 }
 
-export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {
+function titleWordAllowlist(title: string): Set<string> {
   const allow = new Set<string>();
   for (const word of latinTokens(title)) {
-    if (word.length >= 1) {
-      allow.add(word.toLowerCase());
+    const lower = word.toLowerCase();
+    if (/^[A-Z]/.test(word) && !COMMON_ENGLISH.has(lower)) {
+      allow.add(lower);
     }
   }
+  return allow;
+}
+
+function stripTitlePhrase(text: string, title: string): string {
+  const phrase = title.trim();
+  if (!phrase) {
+    return text;
+  }
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(escaped, "gi"), " ");
+}
+
+export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {
+  const allow = titleWordAllowlist(title);
   for (const word of latinTokens(sourceText)) {
     const lower = word.toLowerCase();
     if (allow.has(lower) || COMMON_ENGLISH.has(lower)) {
       continue;
     }
-    if ((isAcronym(word) || /^[A-Z]/.test(word)) && appearsOnlyAsName(sourceText, lower)) {
+    if (appearsAsMidSentenceName(sourceText, lower)) {
       allow.add(lower);
     }
   }
@@ -312,11 +334,9 @@ export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {
 
 export function leftoverEnglishWords(text: string, sourceText = "", title = ""): string[] {
   const allow = sourceNameAllowlist(sourceText, title);
-  return latinTokens(text).filter((word) => {
-    if (word.length < 2 && word.toLowerCase() !== "a") {
-      return false;
-    }
-    if (isAcronym(word)) {
+  const scanned = stripTitlePhrase(text, title);
+  return latinTokens(scanned).filter((word) => {
+    if (isAllowedAcronym(word, sourceText, title)) {
       return false;
     }
     if (allow.has(word.toLowerCase())) {

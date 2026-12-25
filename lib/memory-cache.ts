@@ -65,6 +65,10 @@ export function saveMemorySummary(fileHash: string, summary: string): void {
   }
 }
 
+export function replaceMemorySummary(fileHash: string, summary: string): void {
+  entry(fileHash).summary = summary;
+}
+
 export function getMemorySummary(fileHash: string): string | null {
   return books().get(fileHash)?.summary ?? null;
 }
@@ -84,6 +88,13 @@ export function saveMemoryQuiz(fileHash: string, questions: QuizQuestion[]): voi
   if (!current.questions || current.questions.length !== 5) {
     current.questions = copyQuestions(questions);
   }
+}
+
+export function replaceMemoryQuiz(fileHash: string, questions: QuizQuestion[]): void {
+  if (questions.length !== 5) {
+    return;
+  }
+  entry(fileHash).questions = copyQuestions(questions);
 }
 
 export function getMemoryQuiz(fileHash: string): QuizQuestion[] | null {
@@ -173,6 +184,10 @@ export function saveMemoryLangSummary(fileHash: string, language: string, summar
   }
 }
 
+export function replaceMemoryLangSummary(fileHash: string, language: string, summary: string): void {
+  langEntry(fileHash, language).summary = summary;
+}
+
 export function getMemoryLangSummary(fileHash: string, language: string): string | null {
   return langs().get(langKey(fileHash, language))?.summary ?? null;
 }
@@ -204,6 +219,17 @@ export function saveMemoryLangQuiz(
   if (!current.questions || current.questions.length !== 5) {
     current.questions = copyQuestions(questions);
   }
+}
+
+export function replaceMemoryLangQuiz(
+  fileHash: string,
+  language: string,
+  questions: QuizQuestion[],
+): void {
+  if (questions.length !== 5) {
+    return;
+  }
+  langEntry(fileHash, language).questions = copyQuestions(questions);
 }
 
 export function getMemoryLangQuiz(fileHash: string, language: string): QuizQuestion[] | null {

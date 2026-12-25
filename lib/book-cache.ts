@@ -4,6 +4,8 @@ import {
   getCachedBook,
   getCachedLangBook,
   invalidateDerivedBookCache,
+  replaceLangSummary,
+  replaceSummary,
   saveExtractedText,
 } from "./cache";
 import type { BookCacheResponse } from "./contracts";
@@ -21,6 +23,8 @@ import {
   getMemoryQuiz,
   getMemorySummary,
   getMemoryTitle,
+  replaceMemoryLangSummary,
+  replaceMemorySummary,
   saveMemoryExtractedText,
 } from "./memory-cache";
 import {
@@ -49,7 +53,7 @@ export async function lookupBookCache(
   const title = cached?.title?.trim() || getMemoryTitle(fileHash) || "";
   const sourceText = extractedText || "";
 
-  const presentSummary = (raw: string | null | undefined): string | null => {
+  const presentSummary = async (raw: string | null | undefined): Promise<string | null> => {
     const summary = raw?.trim() || "";
     if (!summary) {
       return null;
@@ -57,14 +61,24 @@ export async function lookupBookCache(
     if (!summaryNeedsRewrite(summary, language, sourceText, title)) {
       return summary;
     }
-    return cleanUserFacingText(summary, language, sourceText, title);
+    const cleaned = cleanUserFacingText(summary, language, sourceText, title);
+    if (cleaned && cleaned !== summary) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        await replaceSummary(fileHash, cleaned);
+        replaceMemorySummary(fileHash, cleaned);
+      } else {
+        await replaceLangSummary(fileHash, language, cleaned);
+        replaceMemoryLangSummary(fileHash, language, cleaned);
+      }
+    }
+    return cleaned;
   };
   const presentQuiz = (questions: ReturnType<typeof parseQuizValue>) =>
     questions ? cleanQuizQuestions(questions, language, sourceText, title) : null;
 
   if (language === DEFAULT_OUTPUT_LANGUAGE) {
     const rawSummary = cached?.summary_hi?.trim() || getMemorySummary(fileHash);
-    const summary = presentSummary(rawSummary);
+    const summary = await presentSummary(rawSummary);
     const summaryEn = cached?.summary_en?.trim() || getMemoryEnglishSummary(fileHash);
     const questions = presentQuiz(
       parseQuizValue(cached?.quiz_json, language) ?? parseQuizValue(getMemoryQuiz(fileHash), language),
@@ -87,7 +101,7 @@ export async function lookupBookCache(
 
   const langCached = await getCachedLangBook(fileHash, language);
   const rawSummary = langCached?.summary?.trim() || getMemoryLangSummary(fileHash, language);
-  const summary = presentSummary(rawSummary);
+  const summary = await presentSummary(rawSummary);
   const summaryEn = langCached?.summary_en?.trim() || getMemoryLangEnglishSummary(fileHash, language);
   const questions = presentQuiz(
     parseQuizValue(langCached?.quiz_json, language) ?? parseQuizValue(getMemoryLangQuiz(fileHash, language), language),

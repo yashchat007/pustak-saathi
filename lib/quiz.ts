@@ -1,4 +1,4 @@
-import { getCachedBook, getCachedLangBook, saveLangQuiz, saveQuiz } from "./cache";
+import { getCachedBook, getCachedLangBook, replaceLangQuiz, replaceQuiz, saveLangQuiz, saveQuiz } from "./cache";
 import { getMemoryLangSummary, getMemorySummary } from "./memory-cache";
 import type { QuizQuestion, QuizRequest, QuizResponse } from "./contracts";
 import {
@@ -13,6 +13,8 @@ import { cleanQuizQuestions } from "./script-clean";
 import {
   getMemoryLangQuiz,
   getMemoryQuiz,
+  replaceMemoryLangQuiz,
+  replaceMemoryQuiz,
   saveMemoryLangQuiz,
   saveMemoryQuiz,
 } from "./memory-cache";
@@ -109,15 +111,36 @@ export async function makeQuizQuestions(request: QuizRequest): Promise<QuizRespo
     }
 
     const questions = await generateQuizQuestions(request.summary, request.title, language);
+    const cachedBook =
+      language === DEFAULT_OUTPUT_LANGUAGE
+        ? await getCachedBook(request.fileHash)
+        : await getCachedLangBook(request.fileHash, language);
     const storedSummary =
       language === DEFAULT_OUTPUT_LANGUAGE
-        ? (await getCachedBook(request.fileHash))?.summary_hi?.trim() || getMemorySummary(request.fileHash)
-        : (await getCachedLangBook(request.fileHash, language))?.summary?.trim() ||
+        ? (cachedBook && "summary_hi" in cachedBook ? cachedBook.summary_hi?.trim() : "") ||
+          getMemorySummary(request.fileHash)
+        : (cachedBook && "summary" in cachedBook ? cachedBook.summary?.trim() : "") ||
           getMemoryLangSummary(request.fileHash, language);
+    const storedQuiz = cachedBook?.quiz_json;
+    const memoryQuiz =
+      language === DEFAULT_OUTPUT_LANGUAGE
+        ? getMemoryQuiz(request.fileHash)
+        : getMemoryLangQuiz(request.fileHash, language);
+    const storedQuizInvalid =
+      (storedQuiz != null && !parseQuizValue(storedQuiz, language)) ||
+      (memoryQuiz != null && !parseQuizValue(memoryQuiz, language));
     if (storedSummary && storedSummary === request.summary.trim()) {
       if (language === DEFAULT_OUTPUT_LANGUAGE) {
-        await saveQuiz(request.fileHash, { questions });
-        saveMemoryQuiz(request.fileHash, questions);
+        if (storedQuizInvalid) {
+          await replaceQuiz(request.fileHash, { questions });
+          replaceMemoryQuiz(request.fileHash, questions);
+        } else {
+          await saveQuiz(request.fileHash, { questions });
+          saveMemoryQuiz(request.fileHash, questions);
+        }
+      } else if (storedQuizInvalid) {
+        await replaceLangQuiz(request.fileHash, language, { questions });
+        replaceMemoryLangQuiz(request.fileHash, language, questions);
       } else {
         await saveLangQuiz(request.fileHash, language, { questions });
         saveMemoryLangQuiz(request.fileHash, language, questions);

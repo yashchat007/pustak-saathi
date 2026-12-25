@@ -231,7 +231,13 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         </div>
       ) : null}
       {audio ? (
-        <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} language={language} />
+        <AudioPlayer
+          key={`${audio.hash}-${audio.parts}`}
+          hash={audio.hash}
+          parts={audio.parts}
+          language={language}
+          languageLabel={copy.yourAnswer}
+        />
       ) : null}
     </div>
   );

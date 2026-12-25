@@ -17,11 +17,24 @@ const LATIN_DIGRAPHS: Array<[string, string]> = [
   ["tion", "शन"],
   ["ough", "ओ"],
   ["augh", "ऑ"],
+  ["eigh", "ए"],
+  ["igh", "आइ"],
+  ["tch", "च"],
+  ["dge", "ज"],
   ["aa", "आ"],
   ["ee", "ई"],
+  ["ea", "ई"],
   ["oo", "ऊ"],
-  ["ai", "ऐ"],
-  ["au", "औ"],
+  ["ai", "ए"],
+  ["ay", "ए"],
+  ["ei", "ए"],
+  ["oa", "ओ"],
+  ["ow", "औ"],
+  ["ou", "औ"],
+  ["au", "ऑ"],
+  ["aw", "ऑ"],
+  ["oi", "ॉय"],
+  ["oy", "ॉय"],
   ["kh", "ख"],
   ["gh", "घ"],
   ["ch", "च"],
@@ -31,6 +44,9 @@ const LATIN_DIGRAPHS: Array<[string, string]> = [
   ["ph", "फ"],
   ["bh", "भ"],
   ["sh", "श"],
+  ["wh", "व"],
+  ["ck", "क"],
+  ["qu", "क्व"],
   ["ng", "ङ"],
 ];
 
@@ -38,7 +54,7 @@ const LATIN_LETTERS: Record<string, string> = {
   a: "अ",
   b: "ब",
   c: "क",
-  d: "द",
+  d: "ड",
   e: "ए",
   f: "फ",
   g: "ग",
@@ -54,7 +70,7 @@ const LATIN_LETTERS: Record<string, string> = {
   q: "क",
   r: "र",
   s: "स",
-  t: "त",
+  t: "ट",
   u: "उ",
   v: "व",
   w: "व",
@@ -62,6 +78,22 @@ const LATIN_LETTERS: Record<string, string> = {
   y: "य",
   z: "ज",
 };
+
+const VOWEL_MATRA: Record<string, string> = {
+  अ: "",
+  आ: "ा",
+  इ: "ि",
+  ई: "ी",
+  उ: "ु",
+  ऊ: "ू",
+  ए: "े",
+  ऐ: "ै",
+  ओ: "ो",
+  औ: "ौ",
+  ऑ: "ॉ",
+};
+
+const VOWEL_SOUNDS = new Set(Object.keys(VOWEL_MATRA));
 
 const SCRIPT_OFFSET: Partial<Record<OutputLanguageId, number>> = {
   bn: 0x80,
@@ -131,24 +163,63 @@ const TAMIL_FROM_DEVANAGARI: Record<string, string> = {
   "\u0903": "ஃ",
 };
 
-function latinToDevanagari(word: string): string {
-  const lower = word.toLowerCase();
+function phoneticUnits(word: string): string[] {
+  let lower = word.toLowerCase();
+  if (lower.length > 2 && lower.endsWith("e") && !/[aeiou]e$/.test(lower) && /[aeiou][^aeiou]e$/.test(lower)) {
+    const stem = lower.slice(0, -1);
+    lower = stem.replace(/a([^aeiou])$/, "e$1").replace(/i([^aeiou])$/, "ai$1").replace(/o([^aeiou])$/, "o$1");
+  }
+  const units: string[] = [];
   let index = 0;
-  let out = "";
   while (index < lower.length) {
     const pair = LATIN_DIGRAPHS.find(([latin]) => lower.startsWith(latin, index));
     if (pair) {
-      out += pair[1];
+      units.push(pair[1]);
       index += pair[0].length;
       continue;
     }
     const letter = lower[index] ?? "";
     if (/[0-9]/.test(letter)) {
-      out += letter;
+      units.push(letter);
+    } else if (letter === "a" && index > 0) {
+      units.push("आ");
+    } else if (letter === "i" && index > 0) {
+      units.push("इ");
     } else {
-      out += LATIN_LETTERS[letter] ?? "";
+      units.push(LATIN_LETTERS[letter] ?? "");
     }
     index += 1;
+  }
+  return units.filter(Boolean);
+}
+
+function latinToDevanagari(word: string): string {
+  const units = phoneticUnits(word);
+  let out = "";
+  for (const unit of units) {
+    if (/[0-9]/.test(unit)) {
+      out += unit;
+      continue;
+    }
+    if (VOWEL_SOUNDS.has(unit)) {
+      if (!out) {
+        out += unit;
+        continue;
+      }
+      const last = out[out.length - 1] ?? "";
+      if (last === "्") {
+        out = out.slice(0, -1) + (VOWEL_MATRA[unit] ?? "");
+      } else if (VOWEL_SOUNDS.has(last) || /[ािीुूेैोौॉ]/.test(last)) {
+        out += unit;
+      } else {
+        out += VOWEL_MATRA[unit] ?? unit;
+      }
+      continue;
+    }
+    if (out && !VOWEL_SOUNDS.has(out[out.length - 1] ?? "") && !/[ािीुूेैोौॉ्]/.test(out[out.length - 1] ?? "")) {
+      out += "्";
+    }
+    out += unit;
   }
   return out || "अ";
 }

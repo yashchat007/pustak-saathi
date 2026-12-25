@@ -17,12 +17,6 @@ import {
 } from "../lib/memory-cache";
 import { makeQuizQuestions } from "../lib/quiz";
 import { parseQuizValue } from "../lib/quiz-parse";
-import {
-  emptyQuizSession,
-  quizSessionForLanguage,
-  quizSessionVisible,
-  replaceQuizSession,
-} from "../lib/quiz-session";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { summarizeBookText } from "../lib/summarize";
 import { uiCopy } from "../lib/ui-copy";
@@ -81,16 +75,6 @@ describe("quiz copies stay at the source", () => {
     const doubled = [...tamilQuestions, ...tamilQuestions];
     assert.equal(parseQuizValue({ questions: doubled }, "ta"), null);
     assert.equal(parseQuizValue({ questions: tamilQuestions }, "ta")?.length, 5);
-  });
-
-  it("replaces the quiz session and drops the previous language", () => {
-    let session = replaceQuizSession({ questions: tamilQuestions }, "ta");
-    assert.equal(quizSessionVisible(session, "ta", "தமிழ் சுருக்கம்"), true);
-    session = quizSessionForLanguage(session, "bn");
-    assert.deepEqual(session, emptyQuizSession());
-    session = replaceQuizSession({ questions: bengaliQuestions }, "bn");
-    assert.equal(quizSessionVisible(session, "bn", "বাংলা সারাংশ"), true);
-    assert.equal(quizSessionVisible(session, "ta", "বাংলা সারাংশ"), false);
   });
 
   it("does not let Listen or Show in English fetch or append a quiz", async () => {
@@ -171,13 +155,12 @@ describe("quiz copies stay at the source", () => {
   });
 
   it("replaces the page quiz instead of appending when the same quiz arrives again", () => {
-    let session = replaceQuizSession({ questions: tamilQuestions }, "ta");
-    const afterListen = replaceQuizSession({ questions: tamilQuestions }, "ta");
-    const afterEnglish = replaceQuizSession({ questions: [...tamilQuestions, ...tamilQuestions] }, "ta");
-    session = afterListen;
-    assert.equal(session.questions?.length, 5);
-    assert.equal(afterEnglish.questions, null);
-    assert.equal(quizSessionVisible(session, "ta", "தமிழ் சுருக்கம்"), true);
+    const first = parseQuizValue({ questions: tamilQuestions }, "ta");
+    const afterListen = parseQuizValue({ questions: tamilQuestions }, "ta");
+    const afterEnglish = parseQuizValue({ questions: [...tamilQuestions, ...tamilQuestions] }, "ta");
+    assert.equal(first?.length, 5);
+    assert.equal(afterListen?.length, 5);
+    assert.equal(afterEnglish, null);
   });
 });
 

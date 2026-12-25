@@ -152,7 +152,7 @@ describe("signed visitor cookies", () => {
     return `pustak_vid=${signed}`;
   }
 
-  it("gives a signed visitor an hourly allowance and ignores a new random cookie", async () => {
+  it("gives a signed visitor an hourly allowance and does not let a random cookie reset it", async () => {
     const signed = requestWith({
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
@@ -162,6 +162,14 @@ describe("signed visitor cookies", () => {
       assert.equal((await consumePaidRouteQuota(signed, "tts")).ok, true);
     }
     assert.equal((await consumePaidRouteQuota(signed, "tts")).ok, false);
+
+    const anonymous = requestWith({
+      "sec-fetch-site": "same-origin",
+      origin: "http://127.0.0.1",
+    });
+    for (let i = 0; i < 12; i += 1) {
+      assert.equal((await consumePaidRouteQuota(anonymous, "tts")).ok, true);
+    }
 
     const random = requestWith({
       "sec-fetch-site": "same-origin",
@@ -182,20 +190,22 @@ describe("signed visitor cookies", () => {
     assert.equal((await consumePaidRouteQuota(other, "tts")).ok, true);
   });
 
-  it("rejects a forged signature without spending the anonymous allowance", async () => {
+  it("treats a forged signature as no cookie and shares the anonymous allowance", async () => {
     const forged = requestWith({
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
       cookie: "pustak_vid=11111111-1111-4111-8111-111111111111.not-a-signature",
     });
-    const result = await consumePaidRouteQuota(forged, "tts");
-    assert.equal(result.ok, false);
+    assert.equal((await consumePaidRouteQuota(forged, "tts")).ok, true);
 
     const anonymous = requestWith({
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
     });
-    assert.equal((await consumePaidRouteQuota(anonymous, "tts")).ok, true);
+    for (let i = 0; i < 11; i += 1) {
+      assert.equal((await consumePaidRouteQuota(anonymous, "tts")).ok, true);
+    }
+    assert.equal((await consumePaidRouteQuota(forged, "tts")).ok, false);
   });
 
   it("keeps the daily global cap after visitors rotate signed cookies", async () => {
@@ -224,7 +234,9 @@ describe("signed visitor cookies", () => {
   });
 
   it("issues a signed cookie only on a page load and stops after the mint cap", async () => {
-    const page = await proxy(new NextRequest("http://127.0.0.1/"));
+    const page = await proxy(
+      new NextRequest("http://127.0.0.1/", { headers: { "sec-fetch-dest": "document" } }),
+    );
     const issued = page.cookies.get("pustak_vid")?.value ?? "";
     assert.ok(issued.includes("."));
     assert.equal(clientKeyFromRequest(requestWith({ cookie: `pustak_vid=${issued}` })).length, 16);

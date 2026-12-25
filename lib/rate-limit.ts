@@ -73,18 +73,9 @@ function cookieValue(request: Request, name: string): string {
   return "";
 }
 
-export function visitorCookieValue(request: Request): string {
-  return cookieValue(request, VISITOR_COOKIE);
-}
-
 export function visitorIdFromRequest(request: Request): string | null {
-  const value = visitorCookieValue(request);
+  const value = cookieValue(request, VISITOR_COOKIE);
   return value ? readSignedVisitorId(value) : null;
-}
-
-export function visitorCookieIsForged(request: Request): boolean {
-  const value = visitorCookieValue(request);
-  return Boolean(value) && !readSignedVisitorId(value);
 }
 
 export function clientKeyFromRequest(request: Request): string {
@@ -220,14 +211,6 @@ export async function consumePaidRouteQuota(
   const sameApp = requireSameAppRequest(request);
   if (!sameApp.ok) {
     return sameApp;
-  }
-
-  if (visitorCookieIsForged(request)) {
-    return {
-      ok: false,
-      error: "Too many requests from this browser. Please wait and try again.",
-      status: 429,
-    };
   }
 
   const rules = RULES[kind];
