@@ -1,23 +1,32 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { allowVisitorMint, visitorIdFromRequest } from "./lib/rate-limit";
+import { isPageLoad, mintSignedVisitorCookie, VISITOR_COOKIE } from "./lib/visitor-cookie";
 
-const VISITOR_COOKIE = "pustak_vid";
-const VISITOR_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const response = NextResponse.next();
-  const existing = request.cookies.get(VISITOR_COOKIE)?.value ?? "";
-  if (!VISITOR_ID_PATTERN.test(existing)) {
-    response.cookies.set({
-      name: VISITOR_COOKIE,
-      value: crypto.randomUUID(),
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      secure: request.nextUrl.protocol === "https:",
-      maxAge: 60 * 60 * 24 * 365,
-    });
+  if (!isPageLoad(request.method, request.nextUrl.pathname)) {
+    return response;
   }
+  if (visitorIdFromRequest(request)) {
+    return response;
+  }
+  if (!(await allowVisitorMint())) {
+    return response;
+  }
+  const value = mintSignedVisitorCookie();
+  if (!value) {
+    return response;
+  }
+  response.cookies.set({
+    name: VISITOR_COOKIE,
+    value,
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: request.nextUrl.protocol === "https:",
+    maxAge: 60 * 60 * 24 * 365,
+  });
   return response;
 }
 
