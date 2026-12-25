@@ -2,6 +2,7 @@ import type { SummarizeResponse } from "@/lib/contracts";
 import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
+import { sampleTextForHash } from "@/lib/samples";
 import { readCachedSummary, summarizeBookText } from "@/lib/summarize";
 import { validateSummarizeRequest } from "@/lib/validate";
 
@@ -19,6 +20,11 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = validateSummarizeRequest(parsedBody.value);
   if (!parsed.ok) {
     return jsonError(parsed.error, 400);
+  }
+
+  const sampleText = await sampleTextForHash(parsed.value.fileHash);
+  if (sampleText && parsed.value.final && (parsed.value.mode !== "chunk" || parsed.value.text !== sampleText)) {
+    return jsonError("Sample book text does not match the saved book.", 400);
   }
 
   const cached = await readCachedSummary(parsed.value);

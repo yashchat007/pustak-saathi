@@ -10,7 +10,8 @@ export type PaidRouteKind =
   | "ask"
   | "translate"
   | "doc"
-  | "prepare";
+  | "prepare"
+  | "cache";
 
 type LimitRule = {
   ipHour: number;
@@ -27,6 +28,7 @@ const RULES: Record<PaidRouteKind, LimitRule> = {
   translate: { ipHour: 20, globalDay: 100 },
   doc: { ipHour: 8, globalDay: 40 },
   prepare: { ipHour: 12, globalDay: 60 },
+  cache: { ipHour: 30, globalDay: 200 },
 };
 
 type MemoryBucket = {
@@ -59,11 +61,28 @@ function firstHeaderValue(value: string | null): string {
   return value?.split(",")[0]?.trim() ?? "";
 }
 
+const VISITOR_COOKIE = "pustak_vid";
+const VISITOR_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function cookieValue(request: Request, name: string): string {
+  const header = request.headers.get("cookie") ?? "";
+  for (const part of header.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) {
+      return decodeURIComponent(rest.join("=")).trim();
+    }
+  }
+  return "";
+}
+
+export function visitorIdFromRequest(request: Request): string | null {
+  const value = cookieValue(request, VISITOR_COOKIE);
+  return VISITOR_ID_PATTERN.test(value) ? value.toLowerCase() : null;
+}
+
 export function clientKeyFromRequest(request: Request): string {
-  const platformForwarded = firstHeaderValue(request.headers.get("x-vercel-forwarded-for"));
-  const realIp = request.headers.get("x-real-ip")?.trim() ?? "";
-  const forwarded = firstHeaderValue(request.headers.get("x-forwarded-for"));
-  const raw = platformForwarded || realIp || forwarded || "unknown";
+  const visitor = visitorIdFromRequest(request);
+  const raw = visitor || "anonymous";
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 

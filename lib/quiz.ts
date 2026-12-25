@@ -1,4 +1,5 @@
 import { getCachedBook, getCachedLangBook, saveLangQuiz, saveQuiz } from "./cache";
+import { getMemoryLangSummary, getMemorySummary } from "./memory-cache";
 import type { QuizQuestion, QuizRequest, QuizResponse } from "./contracts";
 import {
   DEFAULT_OUTPUT_LANGUAGE,
@@ -146,12 +147,19 @@ export async function makeQuizQuestions(request: QuizRequest): Promise<QuizRespo
     }
 
     const questions = await generateQuizQuestions(request.summary, request.title, language);
-    if (language === DEFAULT_OUTPUT_LANGUAGE) {
-      await saveQuiz(request.fileHash, { questions });
-      saveMemoryQuiz(request.fileHash, questions);
-    } else {
-      await saveLangQuiz(request.fileHash, language, { questions });
-      saveMemoryLangQuiz(request.fileHash, language, questions);
+    const storedSummary =
+      language === DEFAULT_OUTPUT_LANGUAGE
+        ? (await getCachedBook(request.fileHash))?.summary_hi?.trim() || getMemorySummary(request.fileHash)
+        : (await getCachedLangBook(request.fileHash, language))?.summary?.trim() ||
+          getMemoryLangSummary(request.fileHash, language);
+    if (storedSummary && storedSummary === request.summary.trim()) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        await saveQuiz(request.fileHash, { questions });
+        saveMemoryQuiz(request.fileHash, questions);
+      } else {
+        await saveLangQuiz(request.fileHash, language, { questions });
+        saveMemoryLangQuiz(request.fileHash, language, questions);
+      }
     }
     return { questions, cached: false };
   });

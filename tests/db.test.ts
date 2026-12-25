@@ -364,6 +364,7 @@ describe("database cache by file hash", () => {
         headers: { "Content-Type": "application/json" },
       })) as typeof fetch;
 
+    await saveSummary({ fileHash: "ffffff123456", summary: "सारांश" });
     const result = await makeQuizQuestions({
       fileHash: "ffffff123456",
       summary: "सारांश",

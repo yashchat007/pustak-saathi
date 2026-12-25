@@ -1,7 +1,8 @@
 import type { BookCacheResponse } from "@/lib/contracts";
-import { lookupBookCache, rememberExtractedText } from "@/lib/book-cache";
+import { lookupBookCache, rememberClientExtractedText } from "@/lib/book-cache";
 import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
-import { requireSameAppRequest } from "@/lib/rate-limit";
+import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
+import { sampleTextForHash } from "@/lib/samples";
 import { MAX_BOOK_CHARS } from "@/lib/text-utils";
 import { isFileHash, validateDocLanguage } from "@/lib/validate";
 
@@ -57,6 +58,16 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("This book is too long for the current limit.", 400);
   }
 
-  await rememberExtractedText(hash, extractedText, language);
+  const sampleText = await sampleTextForHash(hash);
+  if (sampleText && sampleText !== extractedText) {
+    return jsonError("Sample book text does not match the saved book.", 400);
+  }
+
+  const quota = await consumePaidRouteQuota(request, "cache");
+  if (!quota.ok) {
+    return jsonError(quota.error, quota.status);
+  }
+
+  await rememberClientExtractedText(hash, sampleText ?? extractedText, language);
   return Response.json({ saved: true });
 }
