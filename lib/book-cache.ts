@@ -75,8 +75,9 @@ export async function lookupBookCache(
       const storageHash = await summaryAudioStorageHash(fileHash, language);
       await invalidateSummaryAudio(fileHash, language, storageHash);
       clearMemoryAudio(storageHash);
-      clearMemoryAudio(fileHash);
-      if (language !== DEFAULT_OUTPUT_LANGUAGE) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        clearMemoryAudio(fileHash);
+      } else {
         clearMemoryLangAudio(fileHash, language);
       }
     }

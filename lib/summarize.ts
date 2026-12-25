@@ -167,8 +167,9 @@ async function persistCleanedSummary(
   const storageHash = await summaryAudioStorageHash(fileHash, language);
   await invalidateSummaryAudio(fileHash, language, storageHash);
   clearMemoryAudio(storageHash);
-  clearMemoryAudio(fileHash);
-  if (parseOutputLanguage(language) !== DEFAULT_OUTPUT_LANGUAGE) {
+  if (parseOutputLanguage(language) === DEFAULT_OUTPUT_LANGUAGE) {
+    clearMemoryAudio(fileHash);
+  } else {
     clearMemoryLangAudio(fileHash, language);
   }
 }
