@@ -178,6 +178,19 @@ function softenWrongVerdict(request: GradeRequest, verdict: GradeVerdict): Grade
   return verdict;
 }
 
+export function readCachedGrade(request: GradeRequest): GradeResponse | null {
+  const normalized = {
+    ...request,
+    expected: normalizeGradeText(request.expected) || request.expected.trim(),
+    answer: normalizeGradeText(request.answer) || request.answer.trim(),
+  };
+  if (answersMatchExactly(normalized.expected, normalized.answer)) {
+    return { verdict: "correct" };
+  }
+  const cached = grades().get(gradeCacheKey(normalized));
+  return cached ? { verdict: cached } : null;
+}
+
 export async function gradeAnswer(request: GradeRequest): Promise<GradeResponse> {
   const normalized = {
     ...request,

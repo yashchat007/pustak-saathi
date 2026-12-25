@@ -10,7 +10,8 @@ import {
 } from "./cache";
 import type { TtsRequest, TtsResponse } from "./contracts";
 import { DEFAULT_OUTPUT_LANGUAGE, parseOutputLanguage } from "./languages";
-import { getMemoryLangAudio, saveMemoryLangAudio } from "./memory-cache";
+import { getMemoryExtractedText, getMemoryLangAudio, getMemoryTitle, saveMemoryLangAudio } from "./memory-cache";
+import { cleanUserFacingText } from "./script-clean";
 import { shareInflight } from "./inflight";
 import { synthesizeMp3 } from "./sarvam";
 import { chunkText, TTS_CHUNK_CHARS } from "./text-utils";
@@ -142,6 +143,13 @@ async function synthesizeAndStoreAudio(
     const cachedBook = await getCachedLangBook(request.fileHash, language);
     spokenText = cachedBook?.summary?.trim() || request.text;
   }
+  const book = await getCachedBook(request.fileHash);
+  spokenText = cleanUserFacingText(
+    spokenText,
+    language,
+    book?.extracted_text?.trim() || getMemoryExtractedText(request.fileHash) || "",
+    book?.title?.trim() || getMemoryTitle(request.fileHash) || request.title || "",
+  );
 
   const chunks = chunkText(spokenText, TTS_CHUNK_CHARS);
   if (chunks.length === 0) {

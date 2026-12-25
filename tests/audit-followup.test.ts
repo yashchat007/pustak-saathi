@@ -109,15 +109,13 @@ describe("audit UI copy", () => {
     const mic = await readFile(new URL("../components/MicButton.tsx", import.meta.url), "utf8");
     const quiz = await readFile(new URL("../components/QuizCard.tsx", import.meta.url), "utf8");
 
-    assert.match(home, /Scanned PDF language/);
     assert.match(home, /scannedPdfLanguage/);
-    assert.match(home, /Scanned PDF language/);
-    assert.ok(home.indexOf("Scanned PDF language") < home.indexOf("<UploadBox"));
+    assert.ok(home.indexOf("scannedPdfLanguage") < home.indexOf("<UploadBox"));
     assert.match(home, /setProgressWarning\(""\)/);
-    assert.match(mic, /Transcribing/);
+    assert.match(mic, /copy\.transcribing/);
     assert.doesNotMatch(mic, /Listening\.\.\./);
     assert.match(quiz, /correctAnswer/);
-    assert.match(quiz, /Correct answer/);
+    assert.match(quiz, /copy\.correctAnswer/);
     assert.match(quiz, /stopSignal=\{micStop\}/);
     assert.match(quiz, /verdictRef\.current/);
     assert.doesNotMatch(home, /—/);

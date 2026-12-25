@@ -4,7 +4,8 @@ import { useId, useRef, useState } from "react";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
-import { bilingual, uiCopy, verdictCopy } from "@/lib/ui-copy";
+import { userFacingError } from "@/lib/flow-copy";
+import { bilingual, questionProgress, scoreProgress, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
 type QuizCardProps = {
   questions: QuizQuestion[];
@@ -35,10 +36,10 @@ function scoreFor(verdict: GradeVerdict): number {
   return 0;
 }
 
-async function readError(response: Response, fallback: string): Promise<string> {
+async function readError(response: Response, fallback: string, language = "hi"): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? fallback;
+    return userFacingError(data.error ?? fallback, language, fallback);
   } catch {
     return fallback;
   }
@@ -155,7 +156,7 @@ export function QuizCard({
         }),
       });
       if (!response.ok) {
-        throw new Error(await readError(response, checkError));
+        throw new Error(await readError(response, checkError, language));
       }
       const data = (await response.json()) as GradeResponse;
       verdictRef.current = data.verdict;
@@ -168,7 +169,7 @@ export function QuizCard({
     } catch (caught) {
       setError(
         isTimeoutError(caught)
-          ? "The request took too long. Please try again."
+          ? copy.requestTimeout
           : caught instanceof Error
             ? caught.message
             : checkError,
@@ -203,9 +204,9 @@ export function QuizCard({
   if (done) {
     return (
       <div className="quiz stack">
-        <h2>Quiz</h2>
+        <h2>{copy.quizTitle}</h2>
         <p className="quiz-score">
-          Score: {score} / {questions.length}
+          {scoreProgress(language, score, questions.length)}
         </p>
       </div>
     );
@@ -213,9 +214,9 @@ export function QuizCard({
 
   return (
     <div className="quiz stack">
-      <h2>Quiz</h2>
+      <h2>{copy.quizTitle}</h2>
       <p className="meta">
-        Question {index + 1} of {questions.length}
+        {questionProgress(language, index + 1, questions.length)}
       </p>
       <p className="quiz-question">{current?.question}</p>
       <label className="quiz-label" htmlFor={answerId}>
@@ -255,7 +256,7 @@ export function QuizCard({
       <div className="actions">
         {verdict ? (
           <button className="button" type="button" onClick={onNext}>
-            {index >= questions.length - 1 ? "Finish" : "Next"}
+            {index >= questions.length - 1 ? copy.finish : copy.next}
           </button>
         ) : (
           <button
@@ -264,7 +265,7 @@ export function QuizCard({
             disabled={busy || (!answer.trim() && !micRecording)}
             onClick={() => void onCheck()}
           >
-            Check
+            {copy.check}
           </button>
         )}
       </div>

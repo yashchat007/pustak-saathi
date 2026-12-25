@@ -5,6 +5,7 @@ import { AudioPlayer } from "@/components/AudioPlayer";
 import { MicButton } from "@/components/MicButton";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
 import { LONG_BOOK_ASK_CHARS } from "@/lib/text-utils";
+import { flowCopy, userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy } from "@/lib/ui-copy";
 
 const ASK_TIMEOUT_MS = 50_000;
@@ -17,10 +18,10 @@ type AskPanelProps = {
   language?: string;
 };
 
-async function readError(response: Response, fallback: string): Promise<string> {
+async function readError(response: Response, fallback: string, language = "hi"): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? fallback;
+    return userFacingError(data.error ?? fallback, language, fallback);
   } catch {
     return fallback;
   }
@@ -28,6 +29,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
 
 export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPanelProps) {
   const copy = uiCopy(language);
+  const flow = flowCopy(language);
   const askError = bilingual(copy.couldNotAsk, "Could not ask the book.");
   const speakError = bilingual(copy.couldNotSpeakAnswer, "Could not speak the answer.");
   const [question, setQuestion] = useState("");
@@ -100,7 +102,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         }),
       });
       if (!response.ok) {
-        throw new Error(await readError(response, askError));
+        throw new Error(await readError(response, askError, language));
       }
       const data = (await response.json()) as AskResponse;
       if (
@@ -109,7 +111,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         data.answer.trim().length <= answer.answer.trim().length
       ) {
         throw new Error(
-          "A longer explanation did not come back. Please try Explain this again.",
+          flow.longerExplanationMissing,
         );
       }
       setAnswer(data);
@@ -118,8 +120,8 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
       if (caught instanceof Error && caught.name === "AbortError") {
         setError(
           mode === "explain"
-            ? "The explanation took too long. Please try again."
-            : "The answer took too long. Please try again.",
+            ? flow.explainTimeout
+            : flow.answerTimeout,
         );
       } else {
         setError(caught instanceof Error ? caught.message : askError);
@@ -155,7 +157,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         return;
       }
       if (!response.ok) {
-        throw new Error(await readError(response, speakError));
+        throw new Error(await readError(response, speakError, language));
       }
       const data = (await response.json()) as TtsResponse;
       if (gen !== audioRequest.current) {
@@ -178,7 +180,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
   return (
     <div className="ask stack">
       <h2>{bilingual(copy.askTheBook, "Ask the book")}</h2>
-      {preparing ? <p className="status">Preparing the book for questions...</p> : null}
+      {preparing ? <p className="status">{flow.preparingAsk}</p> : null}
       <label className="quiz-label" htmlFor="ask-question">
         {copy.askTheBook}
       </label>
@@ -205,16 +207,16 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           disabled={busy || preparing || !question.trim()}
           onClick={() => void ask("short")}
         >
-          {busy && busyMode === "short" ? "Asking..." : "Ask"}
+          {busy && busyMode === "short" ? copy.asking : copy.ask}
         </button>
         {answer ? (
           <button className="button secondary" type="button" disabled={busy} onClick={() => void ask("explain")}>
-            {busy && busyMode === "explain" ? "Explaining..." : "Explain this"}
+            {busy && busyMode === "explain" ? copy.explaining : copy.explainThis}
           </button>
         ) : null}
         {answer ? (
           <button className="button secondary" type="button" disabled={busy} onClick={() => void playAnswer()}>
-            Play answer
+            {copy.playAnswer}
           </button>
         ) : null}
       </div>
@@ -229,7 +231,13 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         </div>
       ) : null}
       {audio ? (
-        <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} languageLabel="Answer" />
+        <AudioPlayer
+          key={`${audio.hash}-${audio.parts}`}
+          hash={audio.hash}
+          parts={audio.parts}
+          language={language}
+          languageLabel={copy.yourAnswer}
+        />
       ) : null}
     </div>
   );

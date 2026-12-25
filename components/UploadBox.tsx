@@ -1,16 +1,20 @@
 "use client";
 
+import { flowCopy } from "@/lib/flow-copy";
+
 type UploadBoxProps = {
   disabled?: boolean;
   fileName?: string;
+  language?: string;
   onFile: (file: File) => void;
 };
 
-export function UploadBox({ disabled, fileName, onFile }: UploadBoxProps) {
+export function UploadBox({ disabled, fileName, language = "hi", onFile }: UploadBoxProps) {
+  const copy = flowCopy(language);
   return (
     <label className="dropzone">
-      <strong>Upload a PDF book</strong>
-      <span>The browser reads the text first. Scanned PDFs up to about 4 MB and 20 pages can be read with Document AI.</span>
+      <strong>{copy.uploadTitle}</strong>
+      <span>{copy.uploadHint}</span>
       <input
         className="file-input"
         type="file"
@@ -24,8 +28,12 @@ export function UploadBox({ disabled, fileName, onFile }: UploadBoxProps) {
           event.target.value = "";
         }}
       />
-      <span className="button secondary">{fileName ? "Choose another PDF" : "Choose PDF"}</span>
-      {fileName ? <span className="meta">Selected: {fileName}</span> : null}
+      <span className="button secondary">{fileName ? copy.chooseAnotherPdf : copy.choosePdf}</span>
+      {fileName ? (
+        <span className="meta">
+          {copy.selected}: {fileName}
+        </span>
+      ) : null}
     </label>
   );
 }

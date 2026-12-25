@@ -4,6 +4,9 @@ import {
   getCachedBook,
   getCachedLangBook,
   invalidateDerivedBookCache,
+  invalidateSummaryAudio,
+  replaceLangSummary,
+  replaceSummary,
   saveExtractedText,
 } from "./cache";
 import type { BookCacheResponse } from "./contracts";
@@ -20,11 +23,21 @@ import {
   getMemoryLangSummary,
   getMemoryQuiz,
   getMemorySummary,
+  getMemoryTitle,
+  clearMemoryLangAudio,
+  replaceMemoryLangSummary,
+  replaceMemorySummary,
   saveMemoryExtractedText,
 } from "./memory-cache";
-import { DEFAULT_OUTPUT_LANGUAGE, OUTPUT_LANGUAGE_IDS, parseOutputLanguage } from "./languages";
+import {
+  DEFAULT_OUTPUT_LANGUAGE,
+  OUTPUT_LANGUAGE_IDS,
+  parseOutputLanguage,
+  summaryNeedsRewrite,
+} from "./languages";
 import { clearQaChunks } from "./qa";
 import { parseQuizValue } from "./quiz";
+import { cleanQuizQuestions, cleanUserFacingText } from "./script-clean";
 import { canReuseExtractedText, normalizePageMarkers } from "./text-utils";
 import { summaryAudioStorageHash } from "./tts";
 
@@ -39,11 +52,47 @@ export async function lookupBookCache(
   const rawExtracted = cached?.extracted_text?.trim() || getMemoryExtractedText(fileHash);
   const extractedText = rawExtracted ? normalizePageMarkers(rawExtracted) : null;
   const extractedLanguage = cached?.extracted_language?.trim() || getMemoryExtractedLanguage(fileHash);
+  const title = cached?.title?.trim() || getMemoryTitle(fileHash) || "";
+  const sourceText = extractedText || "";
+
+  const presentSummary = async (raw: string | null | undefined): Promise<string | null> => {
+    const summary = raw?.trim() || "";
+    if (!summary) {
+      return null;
+    }
+    if (!summaryNeedsRewrite(summary, language, sourceText, title)) {
+      return summary;
+    }
+    const cleaned = cleanUserFacingText(summary, language, sourceText, title);
+    if (cleaned && cleaned !== summary) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        await replaceSummary(fileHash, cleaned);
+        replaceMemorySummary(fileHash, cleaned);
+      } else {
+        await replaceLangSummary(fileHash, language, cleaned);
+        replaceMemoryLangSummary(fileHash, language, cleaned);
+      }
+      const storageHash = await summaryAudioStorageHash(fileHash, language);
+      await invalidateSummaryAudio(fileHash, language, storageHash);
+      clearMemoryAudio(storageHash);
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        clearMemoryAudio(fileHash);
+      } else {
+        clearMemoryLangAudio(fileHash, language);
+      }
+    }
+    return cleaned;
+  };
+  const presentQuiz = (questions: ReturnType<typeof parseQuizValue>) =>
+    questions ? cleanQuizQuestions(questions, language, sourceText, title) : null;
 
   if (language === DEFAULT_OUTPUT_LANGUAGE) {
-    const summary = cached?.summary_hi?.trim() || getMemorySummary(fileHash);
+    const rawSummary = cached?.summary_hi?.trim() || getMemorySummary(fileHash);
+    const summary = await presentSummary(rawSummary);
     const summaryEn = cached?.summary_en?.trim() || getMemoryEnglishSummary(fileHash);
-    const questions = parseQuizValue(cached?.quiz_json, language) ?? getMemoryQuiz(fileHash);
+    const questions = presentQuiz(
+      parseQuizValue(cached?.quiz_json, language) ?? parseQuizValue(getMemoryQuiz(fileHash), language),
+    );
     const audioParts =
       (cached?.audio_parts && cached.audio_parts > 0 ? cached.audio_parts : null) ??
       getMemoryAudioPartCount(fileHash) ??
@@ -61,10 +110,12 @@ export async function lookupBookCache(
   }
 
   const langCached = await getCachedLangBook(fileHash, language);
-  const summary = langCached?.summary?.trim() || getMemoryLangSummary(fileHash, language);
+  const rawSummary = langCached?.summary?.trim() || getMemoryLangSummary(fileHash, language);
+  const summary = await presentSummary(rawSummary);
   const summaryEn = langCached?.summary_en?.trim() || getMemoryLangEnglishSummary(fileHash, language);
-  const questions =
-    parseQuizValue(langCached?.quiz_json, language) ?? getMemoryLangQuiz(fileHash, language);
+  const questions = presentQuiz(
+    parseQuizValue(langCached?.quiz_json, language) ?? parseQuizValue(getMemoryLangQuiz(fileHash, language), language),
+  );
   const memoryAudio = getMemoryLangAudio(fileHash, language);
   let audioParts =
     (langCached?.audio_parts && langCached.audio_parts > 0 ? langCached.audio_parts : null) ??

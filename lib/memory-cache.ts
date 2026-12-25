@@ -1,6 +1,7 @@
 import type { QuizQuestion } from "./contracts";
 
 type MemoryBook = {
+  title?: string;
   summary?: string;
   summaryEn?: string;
   extractedText?: string;
@@ -42,6 +43,21 @@ function entry(fileHash: string): MemoryBook {
   return current;
 }
 
+export function saveMemoryTitle(fileHash: string, title: string): void {
+  const trimmed = title.trim();
+  if (!trimmed) {
+    return;
+  }
+  const current = entry(fileHash);
+  if (!current.title) {
+    current.title = trimmed;
+  }
+}
+
+export function getMemoryTitle(fileHash: string): string | null {
+  return books().get(fileHash)?.title ?? null;
+}
+
 export function saveMemorySummary(fileHash: string, summary: string): void {
   const current = entry(fileHash);
   if (!current.summary) {
@@ -49,19 +65,41 @@ export function saveMemorySummary(fileHash: string, summary: string): void {
   }
 }
 
+export function replaceMemorySummary(fileHash: string, summary: string): void {
+  entry(fileHash).summary = summary;
+}
+
 export function getMemorySummary(fileHash: string): string | null {
   return books().get(fileHash)?.summary ?? null;
 }
 
+function copyQuestions(questions: QuizQuestion[]): QuizQuestion[] {
+  return questions.map((question) => ({
+    question: question.question,
+    expected_answer: question.expected_answer,
+  }));
+}
+
 export function saveMemoryQuiz(fileHash: string, questions: QuizQuestion[]): void {
+  if (questions.length !== 5) {
+    return;
+  }
   const current = entry(fileHash);
-  if (!current.questions) {
-    current.questions = questions;
+  if (!current.questions || current.questions.length !== 5) {
+    current.questions = copyQuestions(questions);
   }
 }
 
+export function replaceMemoryQuiz(fileHash: string, questions: QuizQuestion[]): void {
+  if (questions.length !== 5) {
+    return;
+  }
+  entry(fileHash).questions = copyQuestions(questions);
+}
+
 export function getMemoryQuiz(fileHash: string): QuizQuestion[] | null {
-  return books().get(fileHash)?.questions ?? null;
+  const questions = books().get(fileHash)?.questions;
+  return questions ? copyQuestions(questions) : null;
 }
 
 export function saveMemoryEnglishSummary(fileHash: string, summaryEn: string): void {
@@ -146,6 +184,10 @@ export function saveMemoryLangSummary(fileHash: string, language: string, summar
   }
 }
 
+export function replaceMemoryLangSummary(fileHash: string, language: string, summary: string): void {
+  langEntry(fileHash, language).summary = summary;
+}
+
 export function getMemoryLangSummary(fileHash: string, language: string): string | null {
   return langs().get(langKey(fileHash, language))?.summary ?? null;
 }
@@ -170,14 +212,29 @@ export function saveMemoryLangQuiz(
   language: string,
   questions: QuizQuestion[],
 ): void {
+  if (questions.length !== 5) {
+    return;
+  }
   const current = langEntry(fileHash, language);
-  if (!current.questions) {
-    current.questions = questions;
+  if (!current.questions || current.questions.length !== 5) {
+    current.questions = copyQuestions(questions);
   }
 }
 
+export function replaceMemoryLangQuiz(
+  fileHash: string,
+  language: string,
+  questions: QuizQuestion[],
+): void {
+  if (questions.length !== 5) {
+    return;
+  }
+  langEntry(fileHash, language).questions = copyQuestions(questions);
+}
+
 export function getMemoryLangQuiz(fileHash: string, language: string): QuizQuestion[] | null {
-  return langs().get(langKey(fileHash, language))?.questions ?? null;
+  const questions = langs().get(langKey(fileHash, language))?.questions;
+  return questions ? copyQuestions(questions) : null;
 }
 
 export function saveMemoryLangAudio(
@@ -191,6 +248,15 @@ export function saveMemoryLangAudio(
     current.audioHash = audioHash;
     current.audioParts = audioParts;
   }
+}
+
+export function clearMemoryLangAudio(fileHash: string, language: string): void {
+  const current = langs().get(langKey(fileHash, language));
+  if (!current) {
+    return;
+  }
+  delete current.audioHash;
+  delete current.audioParts;
 }
 
 export function getMemoryLangAudio(

@@ -39,14 +39,13 @@ import {
   DEFAULT_OUTPUT_LANGUAGE,
   OUTPUT_LANGUAGE_IDS,
   OUTPUT_LANGUAGES,
-  outputLanguage,
   parseDocLanguage,
   parseOutputLanguage,
-  summaryButtonLabel,
-  summaryHeading,
   type DocLanguageCode,
   type OutputLanguageId,
 } from "@/lib/languages";
+import { parseQuizValue } from "@/lib/quiz-parse";
+import { flowCopy, userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy } from "@/lib/ui-copy";
 import { getAnonymousUserId } from "@/lib/user-id";
 
@@ -55,10 +54,14 @@ type Status = {
   message: string;
 };
 
-async function readError(response: Response, fallback = "Something went wrong."): Promise<string> {
+async function readError(
+  response: Response,
+  fallback = "Something went wrong.",
+  language = "hi",
+): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? fallback;
+    return userFacingError(data.error ?? fallback, language, fallback);
   } catch {
     return fallback;
   }
@@ -78,7 +81,7 @@ async function summarizeChunk(options: {
     body: JSON.stringify(options),
   });
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, uiCopy(options.language).couldNotWriteSummary, options.language));
   }
   const data = (await response.json()) as SummarizeResponse;
   return data.summary;
@@ -109,9 +112,10 @@ export function HomeApp() {
   const [audioFailed, setAudioFailed] = useState(false);
   const [quizFailed, setQuizFailed] = useState(false);
   const requestGen = useRef(0);
+  const outputLanguageRef = useRef(outputLanguageId);
   const busy = status.kind === "working" || translateStatus.kind === "working";
-  const chosenLanguage = outputLanguage(outputLanguageId);
   const copy = uiCopy(outputLanguageId);
+  const flow = flowCopy(outputLanguageId);
 
   function clearQuiz() {
     setQuestions(null);
@@ -119,8 +123,12 @@ export function HomeApp() {
   }
 
   function replaceQuiz(next: QuizQuestion[] | null | undefined, language: OutputLanguageId) {
-    if (next && next.length > 0) {
-      setQuestions(next);
+    if (language !== outputLanguageRef.current) {
+      return;
+    }
+    const parsed = parseQuizValue(next ?? null, language);
+    if (parsed) {
+      setQuestions(parsed);
       setQuizLanguage(language);
       return;
     }
@@ -143,6 +151,10 @@ export function HomeApp() {
   const onProgressWarning = useCallback((message: string) => {
     setProgressWarning(message);
   }, []);
+
+  useEffect(() => {
+    outputLanguageRef.current = outputLanguageId;
+  }, [outputLanguageId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,14 +268,14 @@ export function HomeApp() {
         kind: "ok",
         message:
           cached.audioParts > 0
-            ? "Saved summary, audio, and quiz are ready."
-            : "Saved summary and quiz are ready. Press Listen to hear the summary.",
+            ? uiCopy(language).savedSummaryAudioAndQuizReady
+            : `${uiCopy(language).savedSummaryAndQuizReady} ${uiCopy(language).pressListenHint}`,
       });
       return;
     }
     setStatus({
       kind: "working",
-      message: `Making the ${outputLanguage(language).englishName} quiz...`,
+      message: uiCopy(language).makingQuiz,
     });
     await finishSummary(cached.summary, hash, title, {
       skipQuiz: false,
@@ -281,45 +293,57 @@ export function HomeApp() {
     form.append("language", bookLanguage);
     const startResponse = await clientFetch("/api/doc", { method: "POST", body: form });
     if (!startResponse.ok) {
-      throw new Error(await readError(startResponse));
+      throw new Error(await readError(startResponse, flowCopy(outputLanguageRef.current).couldNotReadScanned, outputLanguageRef.current));
     }
     const started = (await startResponse.json()) as DocStartResponse;
     if (started.text?.trim()) {
       return started.text.trim();
     }
     if (!started.job_id) {
-      throw new Error("Could not start reading the scanned PDF.");
+      throw new Error(flowCopy(outputLanguageRef.current).couldNotReadScanned);
     }
 
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 2000));
       if (!requestIsCurrent(gen)) {
-        throw new Error("Could not read the scanned PDF.");
+        throw new Error(flowCopy(outputLanguageRef.current).couldNotReadScanned);
       }
       const statusResponse = await clientFetch(
         `/api/doc/status?job_id=${encodeURIComponent(started.job_id)}&hash=${encodeURIComponent(hash)}&language=${encodeURIComponent(bookLanguage)}`,
       );
       const statusBody = (await statusResponse.json()) as DocStatusResponse & { error?: string };
       if (!statusResponse.ok) {
-        throw new Error(statusBody.error ?? "Could not read the scanned PDF.");
+        throw new Error(
+          userFacingError(
+            statusBody.error ?? flowCopy(outputLanguageRef.current).couldNotReadScanned,
+            outputLanguageRef.current,
+            flowCopy(outputLanguageRef.current).couldNotReadScanned,
+          ),
+        );
       }
       if (statusBody.text?.trim()) {
         return statusBody.text.trim();
       }
       const jobStatus = statusBody.status.trim().toLowerCase();
       if (jobStatus === "failed" || jobStatus === "rejected") {
-        throw new Error(statusBody.error ?? "Could not read the scanned PDF.");
+        throw new Error(
+          userFacingError(
+            statusBody.error ?? flowCopy(outputLanguageRef.current).couldNotReadScanned,
+            outputLanguageRef.current,
+            flowCopy(outputLanguageRef.current).couldNotReadScanned,
+          ),
+        );
       }
     }
 
-    throw new Error("Reading the scanned PDF took too long. Please try a smaller file or a sample book.");
+    throw new Error(flowCopy(outputLanguageRef.current).scannedTimeout);
   }
 
   async function onFile(file: File) {
     resetBookState();
     const gen = beginRequest();
     setFileName(file.name);
-    setStatus({ kind: "working", message: "Reading the PDF in your browser..." });
+    setStatus({ kind: "working", message: flowCopy(outputLanguageRef.current).readingPdf });
 
     try {
       if (file.size <= 0) {
@@ -343,7 +367,12 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
-      const reuseCachedText = canReuseExtractedText(cached?.extractedLanguage, bookLanguage);
+      const browserExtract = cached?.summary || cached?.extractedText ? await extractPdfText(file, hashed) : null;
+      if (browserExtract && !requestIsCurrent(gen)) {
+        return;
+      }
+      const reuseCachedText =
+        Boolean(browserExtract?.usable) || canReuseExtractedText(cached?.extractedLanguage, bookLanguage);
       if (cached?.summary && reuseCachedText) {
         applyCachedBook(
           cached.extractedText
@@ -352,7 +381,7 @@ export function HomeApp() {
           outputLanguageId,
         );
         if (!cached.extractedText) {
-          const extracted = await extractPdfText(file, hashed);
+          const extracted = browserExtract ?? (await extractPdfText(file, hashed));
           if (!requestIsCurrent(gen)) {
             return;
           }
@@ -381,7 +410,11 @@ export function HomeApp() {
           if (bookTextValue) {
             setBookText(bookTextValue);
             setTextLength(bookTextValue.length);
-            await saveExtractedText(hashed.fileHash, bookTextValue, scanned ? bookLanguage : undefined);
+            await saveExtractedText(
+              hashed.fileHash,
+              bookTextValue,
+              scanned || !extracted.usable ? bookLanguage : undefined,
+            );
           }
         }
         await continueCachedBook(cached, hashed.fileHash, file.name, outputLanguageId, gen);
@@ -427,7 +460,7 @@ export function HomeApp() {
           }
           bookTextValue = fallback;
         } else {
-          setStatus({ kind: "working", message: "Reading the scanned PDF..." });
+          setStatus({ kind: "working", message: flow.readingPdf });
           try {
             bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash, gen);
             scanned = true;
@@ -458,7 +491,11 @@ export function HomeApp() {
       }
 
       setBookText(bookTextValue);
-      await saveExtractedText(hashed.fileHash, bookTextValue, scanned ? bookLanguage : undefined);
+      await saveExtractedText(
+        hashed.fileHash,
+        bookTextValue,
+        scanned || !extracted.usable ? bookLanguage : undefined,
+      );
       if (!requestIsCurrent(gen)) {
         return;
       }
@@ -468,7 +505,7 @@ export function HomeApp() {
         return;
       }
       const message = isTimeoutError(error)
-        ? "The request took too long. Please try again."
+        ? copy.requestTimeout
         : error instanceof Error && error.message
           ? error.message
           : bilingual(copy.pdfReadError, "Could not read this PDF.");
@@ -492,7 +529,7 @@ export function HomeApp() {
     setChapterNote("");
     setAudioFailed(false);
     setQuizFailed(false);
-    setStatus({ kind: "working", message: "Checking for a saved summary..." });
+    setStatus({ kind: "working", message: flowCopy(language).checkingSaved });
 
     try {
       const cached = await loadCachedBook(hash, language);
@@ -508,15 +545,15 @@ export function HomeApp() {
               kind: "ok",
               message:
                 cached.audioParts > 0
-                  ? "Saved summary, audio, and quiz are ready."
-                  : "Saved summary and quiz are ready. Press Listen to hear the summary.",
+                  ? uiCopy(language).savedSummaryAudioAndQuizReady
+                  : `${uiCopy(language).savedSummaryAndQuizReady} ${uiCopy(language).pressListenHint}`,
             });
             return;
           }
 
           setStatus({
             kind: "working",
-            message: `Making the ${outputLanguage(language).englishName} quiz...`,
+            message: uiCopy(language).makingQuiz,
           });
           await finishSummary(cached.summary, hash, title, {
             skipQuiz: false,
@@ -529,10 +566,10 @@ export function HomeApp() {
         }
       }
 
-      setStatus({ kind: "working", message: `Writing the ${outputLanguage(language).englishName} summary...` });
+      setStatus({ kind: "working", message: uiCopy(language).writingSummary });
       const plan = planSummaryChunks(text);
       if (plan.longChapter) {
-        setChapterNote("This chapter is long, so it was summarized in parts.");
+        setChapterNote(flowCopy(language).longChapter);
       }
       const chunks = plan.chunks;
       const partials: string[] = [];
@@ -542,8 +579,8 @@ export function HomeApp() {
         setStatus({
           kind: "working",
           message: isOnlyChunk
-            ? `Writing the ${outputLanguage(language).englishName} summary...`
-            : `Writing the ${outputLanguage(language).englishName} summary, part ${index + 1} of ${chunks.length}...`,
+            ? uiCopy(language).writingSummary
+            : `${uiCopy(language).writingSummary} ${index + 1}/${chunks.length}`,
         });
         const partial = await summarizeChunk({
           text: chunk,
@@ -561,7 +598,7 @@ export function HomeApp() {
 
       let finalSummary = partials[0] ?? "";
       if (partials.length > 1) {
-        setStatus({ kind: "working", message: `Combining the ${outputLanguage(language).englishName} summary...` });
+        setStatus({ kind: "working", message: uiCopy(language).writingSummary });
         let level = partials;
         while (level.length > 1) {
           const joined = joinSummaries(level);
@@ -601,7 +638,7 @@ export function HomeApp() {
             }
           }
           if (nextLevel.length >= level.length) {
-            throw new Error(bilingual(copy.couldNotWriteSummary, "Could not write the summary."));
+            throw new Error(uiCopy(language).couldNotWriteSummary);
           }
           level = nextLevel.filter((part) => part.trim().length > 0);
         }
@@ -616,7 +653,7 @@ export function HomeApp() {
       setSummary(finalSummary);
       setStatus({
         kind: "working",
-        message: `Making the ${outputLanguage(language).englishName} quiz...`,
+        message: uiCopy(language).makingQuiz,
       });
       await finishSummary(finalSummary, hash, title, { language, gen, skipAudio: true });
     } catch (error) {
@@ -624,10 +661,10 @@ export function HomeApp() {
         return;
       }
       const message = isTimeoutError(error)
-        ? "The request took too long. Please try again."
+        ? uiCopy(language).requestTimeout
         : error instanceof Error
           ? error.message
-          : bilingual(copy.couldNotWriteSummary, "Could not write the summary.");
+          : uiCopy(language).couldNotWriteSummary;
       setStatus({ kind: "error", message });
     }
   }
@@ -648,7 +685,7 @@ export function HomeApp() {
     }
 
     const gen = requestGen.current;
-    setTranslateStatus({ kind: "working", message: "Translating the summary into English..." });
+    setTranslateStatus({ kind: "working", message: copy.translatingEnglish });
     try {
       const response = await clientFetch("/api/translate", {
         method: "POST",
@@ -659,7 +696,7 @@ export function HomeApp() {
         return;
       }
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(await readError(response, copy.couldNotTranslate, outputLanguageId));
       }
       const data = (await response.json()) as TranslateResponse;
       if (!requestIsCurrent(gen)) {
@@ -673,10 +710,10 @@ export function HomeApp() {
         return;
       }
       const message = isTimeoutError(error)
-        ? "The request took too long. Please try again."
+        ? copy.requestTimeout
         : error instanceof Error
           ? error.message
-          : "Could not translate the summary into English.";
+          : copy.couldNotTranslate;
       setTranslateStatus({ kind: "error", message });
     }
   }
@@ -691,6 +728,7 @@ export function HomeApp() {
 
   async function onOutputLanguage(next: OutputLanguageId) {
     const gen = beginRequest();
+    outputLanguageRef.current = next;
     setOutputLanguageId(next);
     setSummary("");
     setEnglishSummary("");
@@ -707,7 +745,7 @@ export function HomeApp() {
     }
     setStatus({
       kind: "working",
-      message: `Loading the ${outputLanguage(next).englishName} summary...`,
+      message: uiCopy(next).loadingSummary,
     });
     const cached = await loadCachedBook(fileHash, next);
     if (!requestIsCurrent(gen)) {
@@ -717,7 +755,7 @@ export function HomeApp() {
       await continueCachedBook(cached, fileHash, fileName, next, gen);
       return;
     }
-    setStatus({ kind: "idle", message: "" });
+    await runSummary(bookText, fileHash, fileName, next, gen);
   }
 
   async function onListen() {
@@ -728,7 +766,7 @@ export function HomeApp() {
     setAudioFailed(false);
     setStatus({
       kind: "working",
-      message: `Making the ${chosenLanguage.englishName} audio...`,
+      message: copy.makingAudio,
     });
     try {
       const response = await clientFetch("/api/tts", {
@@ -745,7 +783,7 @@ export function HomeApp() {
         return;
       }
       if (!response.ok) {
-        throw new Error(await readError(response, bilingual(copy.couldNotMakeAudio, "Could not make the audio.")));
+        throw new Error(await readError(response, copy.couldNotMakeAudio, outputLanguageId));
       }
       const tts = (await response.json()) as TtsResponse;
       if (!requestIsCurrent(gen)) {
@@ -756,8 +794,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: questions && quizLanguage === outputLanguageId
-          ? "Summary, audio, and quiz are ready."
-          : "Summary and audio are ready.",
+          ? copy.summaryAudioAndQuizReady
+          : copy.summaryAndAudioReady,
       });
     } catch (error) {
       if (!requestIsCurrent(gen)) {
@@ -765,13 +803,13 @@ export function HomeApp() {
       }
       setAudioFailed(true);
       const audioError = isTimeoutError(error)
-        ? "The request took too long. Please try again."
+        ? copy.requestTimeout
         : error instanceof Error
           ? error.message
           : bilingual(copy.couldNotMakeAudio, "Could not make the audio.");
       setStatus({
         kind: "ok",
-        message: `${copy.summaryReady} Audio could not be made: ${audioError}`,
+        message: `${copy.summaryReady} ${copy.couldNotMakeAudio} ${audioError}`,
       });
     }
   }
@@ -788,7 +826,7 @@ export function HomeApp() {
     setQuizFailed(false);
     setStatus({
       kind: "working",
-      message: `Making the ${chosenLanguage.englishName} quiz...`,
+      message: copy.makingQuiz,
     });
     await finishSummary(summary, fileHash, fileName, {
       skipQuiz: false,
@@ -802,7 +840,7 @@ export function HomeApp() {
     resetBookState();
     const gen = beginRequest();
     setFileName(sample.title);
-    setStatus({ kind: "working", message: "Loading the sample book..." });
+    setStatus({ kind: "working", message: flow.loadingSample });
     try {
       const response = await clientFetch(sample.file);
       if (!requestIsCurrent(gen)) {
@@ -846,7 +884,7 @@ export function HomeApp() {
         return;
       }
       const message = isTimeoutError(error)
-        ? "The request took too long. Please try again."
+        ? copy.requestTimeout
         : error instanceof Error
           ? error.message
           : bilingual(copy.couldNotStartSample, "Could not start the sample book.");
@@ -867,6 +905,7 @@ export function HomeApp() {
     },
   ) {
     const language = options?.language ?? outputLanguageId;
+    const copy = uiCopy(language);
     const gen = options?.gen ?? requestGen.current;
     const skipAudio = options?.skipAudio !== false;
     const quizPromise = options?.skipQuiz
@@ -907,13 +946,13 @@ export function HomeApp() {
           const quizResponse = quizSettled.value;
           if (quizResponse.ok) {
             const quiz = (await quizResponse.json()) as QuizResponse;
-            if (!requestIsCurrent(gen)) {
+            if (!requestIsCurrent(gen) || language !== outputLanguageRef.current) {
               return;
             }
-            replaceQuiz(quiz.questions, language);
+            replaceQuiz(parseQuizValue(quiz, language), language);
             setQuizFailed(false);
           } else {
-            quizError = await readError(quizResponse);
+            quizError = await readError(quizResponse, copy.couldNotLoadQuiz, language);
           }
         } catch {
           quizError = bilingual(copy.couldNotLoadQuiz, "Could not load the quiz.");
@@ -933,7 +972,7 @@ export function HomeApp() {
         try {
           const ttsResponse = ttsSettled.value;
           if (!ttsResponse.ok) {
-            audioError = await readError(ttsResponse);
+            audioError = await readError(ttsResponse, copy.couldNotMakeAudio, language);
           } else {
             const tts = (await ttsResponse.json()) as TtsResponse;
             if (!requestIsCurrent(gen)) {
@@ -962,8 +1001,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizStillMissing
-          ? `${copy.summaryReady} Audio could not be made: Please retry audio. Quiz could not be made: ${quizError || "Please retry quiz."}`
-          : `${copy.summaryReady} Audio could not be made: Please retry audio.`,
+          ? `${copy.summaryReady} ${copy.couldNotMakeAudio} ${copy.retryAudioHint} ${copy.couldNotLoadQuiz} ${quizError || copy.retryQuizHint}`
+          : `${copy.summaryReady} ${copy.couldNotMakeAudio} ${copy.retryAudioHint}`,
       });
       return;
     }
@@ -972,8 +1011,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizStillMissing
-          ? `${copy.summaryReady} Audio could not be made: ${audioError || "Please retry audio."} Quiz could not be made: ${quizError || "Please retry quiz."}`
-          : `${copy.summaryReady} Audio could not be made: ${audioError || "Please retry audio."}`,
+          ? `${copy.summaryReady} ${copy.couldNotMakeAudio} ${audioError || copy.retryAudioHint} ${copy.couldNotLoadQuiz} ${quizError || copy.retryQuizHint}`
+          : `${copy.summaryReady} ${copy.couldNotMakeAudio} ${audioError || copy.retryAudioHint}`,
       });
       return;
     }
@@ -982,8 +1021,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizStillMissing
-          ? `${copy.summaryAndAudioReady} Quiz could not be made: ${quizError || "Please retry quiz."}`
-          : "Summary, audio, and quiz are ready.",
+          ? `${copy.summaryAndAudioReady} ${copy.couldNotLoadQuiz} ${quizError || copy.retryQuizHint}`
+          : copy.summaryAudioAndQuizReady,
       });
       return;
     }
@@ -991,28 +1030,25 @@ export function HomeApp() {
     setStatus({
       kind: "ok",
       message: quizStillMissing
-        ? `${copy.summaryReady} Quiz could not be made: ${quizError || "Please retry quiz."}`
+        ? `${copy.summaryReady} ${copy.couldNotLoadQuiz} ${quizError || copy.retryQuizHint}`
         : audioReady
-          ? "Summary, audio, and quiz are ready."
-          : "Summary and quiz are ready. Press Listen to hear the summary.",
+          ? copy.summaryAudioAndQuizReady
+          : `${copy.summaryAndQuizReady} ${copy.pressListenHint}`,
     });
   }
 
   return (
     <main className="shell">
       <header className="brand">
-        <p className="eyebrow">Read more books</p>
+        <p className="eyebrow">{flow.eyebrow}</p>
         <h1>Pustak Saathi</h1>
-        <p className="lede">
-          Upload a PDF or try a sample book, get a short summary in an Indian language, listen to it,
-          take a quiz, and ask the book a question.
-        </p>
+        <p className="lede">{flow.lede}</p>
       </header>
 
       <section className="card stack">
         <label className="language-choice">
           {copy.outputLanguage}
-          <span>Summary, audio, quiz, and answers</span>
+          <span>{flow.languageScope}</span>
           <select
             value={outputLanguageId}
             disabled={busy}
@@ -1028,7 +1064,6 @@ export function HomeApp() {
 
         <label className="language-choice">
           {copy.scannedPdfLanguage}
-          <span>Scanned PDF language</span>
           <select
             value={bookLanguage}
             disabled={busy}
@@ -1043,7 +1078,7 @@ export function HomeApp() {
           </select>
         </label>
 
-        <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
+        <UploadBox disabled={busy} fileName={fileName} language={outputLanguageId} onFile={onFile} />
 
         <div className="actions">
           {samples.map((sample) => (
@@ -1054,18 +1089,18 @@ export function HomeApp() {
               disabled={busy}
               onClick={() => void onSample(sample)}
             >
-              Try a sample book: {sample.title}
+              {flow.trySample}: {sample.title}
             </button>
           ))}
           <button className="button secondary" type="button" disabled={busy} onClick={() => setShowReview((value) => !value)}>
-            Review Missed Questions
+            {copy.reviewMissed}
           </button>
         </div>
 
         {textLength !== undefined ? (
           <p className="meta">
-            Extracted text length: {textLength.toLocaleString()} characters
-            {pageCount !== undefined ? ` across ${pageCount} ${pageCount === 1 ? "page" : "pages"}` : ""}.
+            {flow.extractedPrefix}: {textLength.toLocaleString()} {flow.characters}
+            {pageCount !== undefined ? `, ${pageCount} ${pageCount === 1 ? flow.page : flow.pages}` : ""}.
           </p>
         ) : null}
 
@@ -1076,7 +1111,7 @@ export function HomeApp() {
             disabled={busy || !bookText || Boolean(summary)}
             onClick={() => void onSummarize()}
           >
-            {summary ? "Summary ready" : summaryButtonLabel(outputLanguageId)}
+            {summary ? copy.summaryReadyButton : copy.getSummary}
           </button>
         </div>
 
@@ -1090,17 +1125,17 @@ export function HomeApp() {
           <div className="actions">
             {summary && !audio && !audioFailed ? (
               <button className="button secondary" type="button" disabled={busy} onClick={() => void onListen()}>
-                Listen
+                {copy.listen}
               </button>
             ) : null}
             {audioFailed ? (
               <button className="button secondary" type="button" disabled={busy} onClick={() => void onRetryAudio()}>
-                Retry audio
+                {copy.retryAudio}
               </button>
             ) : null}
             {quizFailed ? (
               <button className="button secondary" type="button" disabled={busy} onClick={() => void onRetryQuiz()}>
-                Retry quiz
+                {copy.retryQuiz}
               </button>
             ) : null}
           </div>
@@ -1119,7 +1154,7 @@ export function HomeApp() {
 
         {summary ? (
           <div className="stack">
-            <h2>{summaryHeading(outputLanguageId)}</h2>
+            <h2>{copy.summaryHeading}</h2>
             {chapterNote ? <p className="meta">{chapterNote}</p> : null}
             <p className="summary">{summary}</p>
             <div className="actions">
@@ -1129,7 +1164,7 @@ export function HomeApp() {
                 disabled={translateStatus.kind === "working"}
                 onClick={() => void onShowEnglish()}
               >
-                {showEnglish ? "Hide English" : "Show in English"}
+                {showEnglish ? copy.hideEnglish : copy.showInEnglish}
               </button>
             </div>
             {translateStatus.message ? (
@@ -1146,7 +1181,7 @@ export function HomeApp() {
             key={`${audio.hash}-${audio.parts}`}
             hash={audio.hash}
             parts={audio.parts}
-            languageLabel={chosenLanguage.englishName}
+            language={outputLanguageId}
           />
         ) : null}
 
@@ -1174,8 +1209,7 @@ export function HomeApp() {
       </section>
 
       <p className="footer-note">
-        Summaries use Sarvam 105B. Audio uses Bulbul. Ask the book uses Saaras. Quiz voice uses Dictate.
-        Long books use EmbeddingGemma. The API key stays on the server.
+        {copy.summaryHeading}
       </p>
       <p className="powered-by">Powered by Sarvam AI</p>
     </main>

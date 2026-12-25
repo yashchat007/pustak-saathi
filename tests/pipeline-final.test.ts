@@ -79,7 +79,7 @@ describe("quiz UI pipeline", () => {
     assert.match(home, /clientFetch/);
     assert.match(home, /language=\$\{encodeURIComponent\(bookLanguage\)\}/);
     assert.doesNotMatch(home, /pdfChosen/);
-    const summaryAt = home.indexOf("{summaryHeading(outputLanguageId)}");
+    const summaryAt = home.indexOf("{copy.summaryHeading}");
     const audioAt = home.indexOf("<AudioPlayer");
     const quizAt = home.indexOf("<QuizCard");
     assert.ok(summaryAt > 0 && audioAt > summaryAt && quizAt > audioAt);
@@ -101,8 +101,8 @@ describe("quiz UI pipeline", () => {
       const copy = uiCopy(id);
       assert.ok(copy.yourAnswer.length > 0);
       assert.ok(copy.askTheBook.length > 0);
-      assert.match(verdictCopy(id, "correct"), /Correct/);
-      assert.match(verdictCopy(id, "wrong"), /Wrong/);
+      assert.doesNotMatch(verdictCopy(id, "correct"), /Correct/);
+      assert.doesNotMatch(verdictCopy(id, "wrong"), /Wrong/);
       if (id !== "hi") {
         assert.notEqual(copy.yourAnswer, uiCopy("hi").yourAnswer);
         assert.notEqual(copy.askTheBook, uiCopy("hi").askTheBook);

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { query } from "./db";
+import { readSignedVisitorId, VISITOR_COOKIE, VISITOR_MINT_HOUR_LIMIT } from "./visitor-cookie";
 
 export type PaidRouteKind =
   | "summarize"
@@ -61,9 +62,6 @@ function firstHeaderValue(value: string | null): string {
   return value?.split(",")[0]?.trim() ?? "";
 }
 
-const VISITOR_COOKIE = "pustak_vid";
-const VISITOR_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 function cookieValue(request: Request, name: string): string {
   const header = request.headers.get("cookie") ?? "";
   for (const part of header.split(";")) {
@@ -77,13 +75,17 @@ function cookieValue(request: Request, name: string): string {
 
 export function visitorIdFromRequest(request: Request): string | null {
   const value = cookieValue(request, VISITOR_COOKIE);
-  return VISITOR_ID_PATTERN.test(value) ? value.toLowerCase() : null;
+  return value ? readSignedVisitorId(value) : null;
 }
 
 export function clientKeyFromRequest(request: Request): string {
   const visitor = visitorIdFromRequest(request);
   const raw = visitor || "anonymous";
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+}
+
+export async function allowVisitorMint(): Promise<boolean> {
+  return allow("visitor:mint", VISITOR_MINT_HOUR_LIMIT, hourWindowStart(), 3_600_000);
 }
 
 function configuredAppHosts(): Set<string> {

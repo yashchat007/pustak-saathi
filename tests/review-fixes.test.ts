@@ -194,14 +194,15 @@ afterEach(() => {
 describe("review retry and language race", () => {
   it("retries only the failed audio or quiz and ignores stale language results", async () => {
     const home = await readFile(new URL("../components/HomeApp.tsx", import.meta.url), "utf8");
-    assert.match(home, /Retry audio/);
-    assert.match(home, /Retry quiz/);
+    assert.match(home, /copy\.retryAudio/);
+    assert.match(home, /copy\.retryQuiz/);
     assert.match(home, /async function onListen/);
     assert.match(home, /\/api\/tts/);
     assert.match(home, /skipAudio: true/);
     assert.match(home, /beginRequest/);
     assert.match(home, /requestIsCurrent\(gen\)/);
-    assert.match(home, /Loading the \$\{outputLanguage\(next\)\.englishName\} summary/);
+    assert.match(home, /uiCopy\(next\)\.loadingSummary/);
+    assert.match(home, /await runSummary\(bookText, fileHash, fileName, next, gen\)/);
   });
 });
 
@@ -261,7 +262,7 @@ describe("long book prepare", () => {
     assert.equal(body.needed, false);
 
     const panel = await readFile(new URL("../components/AskPanel.tsx", import.meta.url), "utf8");
-    assert.match(panel, /Preparing the book for questions/);
+    assert.match(panel, /flow\.preparingAsk/);
     assert.match(panel, /LONG_ASK_TIMEOUT_MS/);
     assert.match(panel, /\/api\/prepare-ask/);
   });

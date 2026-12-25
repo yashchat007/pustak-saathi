@@ -404,13 +404,13 @@ describe("UI fixes from the live audit", () => {
     const review = await readFile(new URL("../components/ReviewMissed.tsx", import.meta.url), "utf8");
     const player = await readFile(new URL("../components/AudioPlayer.tsx", import.meta.url), "utf8");
     assert.doesNotMatch(home, /pdfChosen/);
-    assert.ok(home.indexOf("Scanned PDF language") < home.indexOf("<UploadBox"));
+    assert.ok(home.indexOf("scannedPdfLanguage") < home.indexOf("<UploadBox"));
     assert.match(home, /disabled=\{busy \|\| !bookText \|\| Boolean\(summary\)\}/);
-    assert.match(home, /Retry audio/);
-    assert.match(home, /Retry quiz/);
+    assert.match(home, /copy\.retryAudio/);
+    assert.match(home, /copy\.retryQuiz/);
     assert.match(home, /requestIsCurrent/);
     assert.match(home, /OUTPUT_LANGUAGE_IDS/);
-    assert.match(quiz, /Finish/);
+    assert.match(quiz, /copy\.finish/);
     assert.match(review, /fixedIds/);
     assert.match(player, /preload="metadata"/);
   });

@@ -8,7 +8,14 @@ import {
   loadOrCreateChunkEmbeddings,
   rankChunksByEmbedding,
 } from "./embeddings";
-import { outputLanguage, parseOutputLanguage, summaryHasUnexpectedDevanagari } from "./languages";
+import {
+  languageHasScript,
+  outputLanguage,
+  parseOutputLanguage,
+  summaryHasUnexpectedDevanagari,
+  summaryNeedsRewrite,
+} from "./languages";
+import { cleanUserFacingText } from "./script-clean";
 import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 import { LONG_BOOK_ASK_CHARS, safeJsonParse } from "./text-utils";
@@ -351,7 +358,19 @@ export async function readCachedAskAnswer(request: AskRequest): Promise<AskRespo
     return null;
   }
   memoryExplain().set(key, stored);
-  return { ...stored, tier: chooseQaTier(request.text) };
+  return {
+    ...stored,
+    answer: presentAskAnswer(stored.answer, language, request.text),
+    tier: chooseQaTier(request.text),
+  };
+}
+
+function presentAskAnswer(answer: string, language: string, sourceText: string): string {
+  const id = parseOutputLanguage(language);
+  if (!summaryNeedsRewrite(answer, id, sourceText) && languageHasScript(answer, id)) {
+    return answer;
+  }
+  return cleanUserFacingText(answer, id, sourceText);
 }
 
 async function writeAskCache(
@@ -452,6 +471,10 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
     if (summaryHasUnexpectedDevanagari(parsed.answer, language)) {
       parsed = await completeAsk(request, language, mode, context, true);
     }
+    parsed = {
+      ...parsed,
+      answer: presentAskAnswer(parsed.answer, language, request.text),
+    };
 
     if (mode === "short" || (mode === "explain" && isLongerExplanation(parsed.answer, request.previousAnswer))) {
       await writeAskCache(request, language, mode, parsed);
