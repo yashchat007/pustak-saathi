@@ -250,6 +250,15 @@ export function saveMemoryLangAudio(
   }
 }
 
+export function clearMemoryLangAudio(fileHash: string, language: string): void {
+  const current = langs().get(langKey(fileHash, language));
+  if (!current) {
+    return;
+  }
+  delete current.audioHash;
+  delete current.audioParts;
+}
+
 export function getMemoryLangAudio(
   fileHash: string,
   language: string,

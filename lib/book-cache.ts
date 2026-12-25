@@ -4,6 +4,7 @@ import {
   getCachedBook,
   getCachedLangBook,
   invalidateDerivedBookCache,
+  invalidateSummaryAudio,
   replaceLangSummary,
   replaceSummary,
   saveExtractedText,
@@ -23,6 +24,7 @@ import {
   getMemoryQuiz,
   getMemorySummary,
   getMemoryTitle,
+  clearMemoryLangAudio,
   replaceMemoryLangSummary,
   replaceMemorySummary,
   saveMemoryExtractedText,
@@ -69,6 +71,13 @@ export async function lookupBookCache(
       } else {
         await replaceLangSummary(fileHash, language, cleaned);
         replaceMemoryLangSummary(fileHash, language, cleaned);
+      }
+      const storageHash = await summaryAudioStorageHash(fileHash, language);
+      await invalidateSummaryAudio(fileHash, language, storageHash);
+      clearMemoryAudio(storageHash);
+      clearMemoryAudio(fileHash);
+      if (language !== DEFAULT_OUTPUT_LANGUAGE) {
+        clearMemoryLangAudio(fileHash, language);
       }
     }
     return cleaned;

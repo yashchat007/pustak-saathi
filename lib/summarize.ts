@@ -2,6 +2,7 @@ import {
   getCachedBook,
   getCachedChunkSummary,
   getCachedLangBook,
+  invalidateSummaryAudio,
   replaceLangSummary,
   replaceSummary,
   saveChunkSummary,
@@ -19,7 +20,9 @@ import {
   parseOutputLanguage,
   summaryNeedsRewrite,
 } from "./languages";
+import { clearMemoryAudio } from "./audio-store";
 import {
+  clearMemoryLangAudio,
   getMemoryChunkSummary,
   getMemoryExtractedText,
   getMemoryLangSummary,
@@ -32,6 +35,7 @@ import {
   saveMemorySummary,
   saveMemoryTitle,
 } from "./memory-cache";
+import { summaryAudioStorageHash } from "./tts";
 import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 
@@ -156,10 +160,17 @@ async function persistCleanedSummary(
   if (parseOutputLanguage(language) === DEFAULT_OUTPUT_LANGUAGE) {
     await replaceSummary(fileHash, shown);
     replaceMemorySummary(fileHash, shown);
-    return;
+  } else {
+    await replaceLangSummary(fileHash, language, shown);
+    replaceMemoryLangSummary(fileHash, language, shown);
   }
-  await replaceLangSummary(fileHash, language, shown);
-  replaceMemoryLangSummary(fileHash, language, shown);
+  const storageHash = await summaryAudioStorageHash(fileHash, language);
+  await invalidateSummaryAudio(fileHash, language, storageHash);
+  clearMemoryAudio(storageHash);
+  clearMemoryAudio(fileHash);
+  if (parseOutputLanguage(language) !== DEFAULT_OUTPUT_LANGUAGE) {
+    clearMemoryLangAudio(fileHash, language);
+  }
 }
 
 export async function chunkSummaryKey(text: string, languageRaw?: string): Promise<string> {

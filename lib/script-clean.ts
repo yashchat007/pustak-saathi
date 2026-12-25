@@ -33,8 +33,8 @@ const LATIN_DIGRAPHS: Array<[string, string]> = [
   ["ou", "औ"],
   ["au", "ऑ"],
   ["aw", "ऑ"],
-  ["oi", "ॉय"],
-  ["oy", "ॉय"],
+  ["oi", "ऑय"],
+  ["oy", "ऑय"],
   ["kh", "ख"],
   ["gh", "घ"],
   ["ch", "च"],
@@ -105,6 +105,32 @@ const SCRIPT_OFFSET: Partial<Record<OutputLanguageId, number>> = {
   ml: 0x400,
 };
 
+const CANDRA_O_INDEPENDENT: Partial<Record<OutputLanguageId, string>> = {
+  bn: "ও",
+  pa: "ਓ",
+  gu: "ઓ",
+  od: "ଓ",
+  te: "ఒ",
+  kn: "ಒ",
+  ml: "ഒ",
+  ta: "ஒ",
+};
+
+const CANDRA_O_SIGN: Partial<Record<OutputLanguageId, string>> = {
+  bn: "ো",
+  pa: "ੋ",
+  gu: "ો",
+  od: "ୋ",
+  te: "ొ",
+  kn: "ೊ",
+  ml: "ൊ",
+  ta: "ொ",
+};
+
+function isAssignedChar(char: string): boolean {
+  return /\p{Assigned}/u.test(char);
+}
+
 const TAMIL_FROM_DEVANAGARI: Record<string, string> = {
   "\u0905": "அ",
   "\u0906": "ஆ",
@@ -161,6 +187,8 @@ const TAMIL_FROM_DEVANAGARI: Record<string, string> = {
   "\u094D": "்",
   "\u0902": "ஂ",
   "\u0903": "ஃ",
+  "\u0911": "ஒ",
+  "\u0949": "ொ",
 };
 
 function phoneticUnits(word: string): string[] {
@@ -193,33 +221,42 @@ function phoneticUnits(word: string): string[] {
   return units.filter(Boolean);
 }
 
+function isMatra(char: string): boolean {
+  return /[ािीुूेैोौॉ]/.test(char);
+}
+
 function latinToDevanagari(word: string): string {
-  const units = phoneticUnits(word);
+  const letters = phoneticUnits(word).flatMap((unit) => [...unit]);
   let out = "";
-  for (const unit of units) {
-    if (/[0-9]/.test(unit)) {
-      out += unit;
+  for (const letter of letters) {
+    if (/[0-9]/.test(letter)) {
+      out += letter;
       continue;
     }
-    if (VOWEL_SOUNDS.has(unit)) {
+    if (VOWEL_SOUNDS.has(letter)) {
       if (!out) {
-        out += unit;
+        out += letter;
         continue;
       }
       const last = out[out.length - 1] ?? "";
       if (last === "्") {
-        out = out.slice(0, -1) + (VOWEL_MATRA[unit] ?? "");
-      } else if (VOWEL_SOUNDS.has(last) || /[ािीुूेैोौॉ]/.test(last)) {
-        out += unit;
-      } else {
-        out += VOWEL_MATRA[unit] ?? unit;
+        out = `${out.slice(0, -1)}${VOWEL_MATRA[letter] ?? ""}`;
+        continue;
       }
+      if (VOWEL_SOUNDS.has(last) || isMatra(last)) {
+        out += letter;
+        continue;
+      }
+      out += VOWEL_MATRA[letter] ?? letter;
       continue;
     }
-    if (out && !VOWEL_SOUNDS.has(out[out.length - 1] ?? "") && !/[ािीुूेैोौॉ्]/.test(out[out.length - 1] ?? "")) {
-      out += "्";
+    if (out) {
+      const last = out[out.length - 1] ?? "";
+      if (!VOWEL_SOUNDS.has(last) && !isMatra(last) && last !== "्") {
+        out += "्";
+      }
     }
-    out += unit;
+    out += letter;
   }
   return out || "अ";
 }
@@ -235,12 +272,21 @@ function devanagariToLanguage(text: string, language: OutputLanguageId): string 
   const script = outputLanguage(language).script;
   return [...text]
     .map((char) => {
+      if (char === "ऑ") {
+        return CANDRA_O_INDEPENDENT[language] ?? "";
+      }
+      if (char === "ॉ") {
+        return CANDRA_O_SIGN[language] ?? "";
+      }
       const code = char.codePointAt(0) ?? 0;
       if (code < 0x0900 || code > 0x097f || code === 0x0964 || code === 0x0965) {
         return char;
       }
       const mapped = String.fromCodePoint(code + offset);
-      return script.test(mapped) ? mapped : "";
+      if (script.test(mapped) && isAssignedChar(mapped)) {
+        return mapped;
+      }
+      return "";
     })
     .join("");
 }

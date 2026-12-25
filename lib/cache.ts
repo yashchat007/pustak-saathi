@@ -98,6 +98,20 @@ export async function saveSummary(options: {
   );
 }
 
+export async function invalidateSummaryAudio(fileHash: string, language: string, storageHash: string): Promise<void> {
+  if (language === "hi") {
+    await query("UPDATE books_cache SET audio_parts=0 WHERE file_hash=$1", [fileHash]);
+    await query("DELETE FROM audio_parts WHERE file_hash=$1", [fileHash]);
+  } else {
+    await query(
+      "UPDATE book_lang_cache SET audio_hash=NULL, audio_parts=0 WHERE file_hash=$1 AND language=$2",
+      [fileHash, language],
+    );
+  }
+  await query("DELETE FROM audio_parts WHERE file_hash=$1", [storageHash]);
+  await query("DELETE FROM stored_audio_parts WHERE audio_hash=$1", [storageHash]);
+}
+
 export async function replaceSummary(fileHash: string, summary: string): Promise<void> {
   await query(
     `INSERT INTO books_cache (file_hash, summary_hi)

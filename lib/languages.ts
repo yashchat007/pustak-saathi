@@ -238,8 +238,14 @@ function sourceAcronyms(sourceText: string, title: string): Set<string> {
 }
 
 function isAllowedAcronym(word: string, sourceText: string, title: string): boolean {
-  if (COMMON_ACRONYMS.has(word.toUpperCase())) {
+  if (!/^[A-Z0-9]{2,}$/.test(word) || !/[A-Z]/.test(word)) {
+    return false;
+  }
+  if (COMMON_ACRONYMS.has(word)) {
     return true;
+  }
+  if (COMMON_ENGLISH.has(word.toLowerCase())) {
+    return false;
   }
   return sourceAcronyms(sourceText, title).has(word);
 }
@@ -263,7 +269,11 @@ const COMMON_ENGLISH = new Set([
   "want", "wanted", "need", "needed", "like", "liked", "love", "loved", "live", "lived", "day",
   "night", "man", "woman", "boy", "girl", "child", "children", "people", "time", "year", "way",
   "life", "world", "home", "house", "book", "story", "king", "queen", "father", "mother", "friend",
+  "chapter", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "part", "section", "page", "was", "were",
 ]);
+
+const HONORIFICS = new Set(["mr", "mrs", "ms", "dr", "st"]);
 
 function isSentenceOrQuoteStart(text: string, index: number): boolean {
   let cursor = index - 1;
@@ -274,6 +284,20 @@ function isSentenceOrQuoteStart(text: string, index: number): boolean {
     return true;
   }
   const previous = text[cursor] ?? "";
+  if (previous === ".") {
+    let end = cursor - 1;
+    while (end >= 0 && /\s/.test(text[end] ?? "")) {
+      end -= 1;
+    }
+    let start = end;
+    while (start >= 0 && /[A-Za-z]/.test(text[start] ?? "")) {
+      start -= 1;
+    }
+    const honorific = text.slice(start + 1, end + 1).toLowerCase();
+    if (HONORIFICS.has(honorific)) {
+      return false;
+    }
+  }
   return /[.!?\n"'“‘«]/.test(previous);
 }
 
@@ -315,7 +339,7 @@ function stripTitlePhrase(text: string, title: string): string {
     return text;
   }
   const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(escaped, "gi"), " ");
+  return text.replace(new RegExp(`\\b${escaped}\\b`, "gi"), " ");
 }
 
 export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {

@@ -54,10 +54,13 @@ export function isDocumentNavigation(request: Request): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return false;
   }
+  const pathname = new URL(request.url).pathname;
+  if (pathname !== "/" && pathname !== "") {
+    return false;
+  }
   const dest = request.headers.get("sec-fetch-dest")?.trim().toLowerCase() ?? "";
   if (dest) {
     return dest === "document";
   }
-  const pathname = new URL(request.url).pathname;
-  return pathname === "/" || pathname === "";
+  return true;
 }
