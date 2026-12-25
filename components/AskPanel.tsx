@@ -2,6 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import {
+  HeadphonesIcon,
+  OpenBookQuoteIcon,
+  SparkAskIcon,
+  SpinnerIcon,
+  detectQuoteLang,
+} from "@/components/Icons";
 import { MicButton } from "@/components/MicButton";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
 import { LONG_BOOK_ASK_CHARS } from "@/lib/text-utils";
@@ -177,59 +184,116 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
     }
   }
 
+  const quoteLang = answer?.quote ? detectQuoteLang(answer.quote, language) : undefined;
+
   return (
-    <div className="ask stack">
-      <h2>{bilingual(copy.askTheBook, "Ask the book")}</h2>
-      {preparing ? <p className="status">{flow.preparingAsk}</p> : null}
-      <label className="quiz-label" htmlFor="ask-question">
-        {copy.askTheBook}
-      </label>
-      <div className="answer-row">
-        <input
-          id="ask-question"
-          className="quiz-input"
-          value={question}
-          disabled={busy || preparing}
-          onChange={(event) => setQuestion(event.target.value)}
-        />
-        <MicButton
-          disabled={busy || preparing}
-          engine="saaras"
-          language={language}
-          onTranscript={setQuestion}
-          onError={setError}
-        />
+    <section className="rail-section ask-panel stack">
+      <div className="section-head">
+        <SparkAskIcon size={17} className="section-icon is-acoustic" />
+        <h2>{bilingual(copy.askTheBook, "Ask the book")}</h2>
       </div>
-      <div className="actions">
-        <button
-          className="button"
-          type="button"
-          disabled={busy || preparing || !question.trim()}
-          onClick={() => void ask("short")}
-        >
-          {busy && busyMode === "short" ? copy.asking : copy.ask}
-        </button>
-        {answer ? (
-          <button className="button secondary" type="button" disabled={busy} onClick={() => void ask("explain")}>
-            {busy && busyMode === "explain" ? copy.explaining : copy.explainThis}
+
+      {preparing ? (
+        <p className="status status-working">
+          <SpinnerIcon size={14} />
+          <span>{flow.preparingAsk}</span>
+        </p>
+      ) : null}
+
+      <div className="ask-dock">
+        <label className="quiz-label sr-only" htmlFor="ask-question">
+          {copy.askTheBook}
+        </label>
+        <div className="input-capsule">
+          <input
+            id="ask-question"
+            className="capsule-input"
+            value={question}
+            disabled={busy || preparing}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                void ask("short");
+              }
+            }}
+          />
+          <MicButton
+            disabled={busy || preparing}
+            engine="saaras"
+            language={language}
+            onTranscript={setQuestion}
+            onError={setError}
+          />
+        </div>
+        <div className="actions">
+          <button
+            className="button btn-sm"
+            type="button"
+            disabled={busy || preparing || !question.trim()}
+            onClick={() => void ask("short")}
+          >
+            {busy && busyMode === "short" ? <SpinnerIcon size={14} /> : null}
+            <span>{busy && busyMode === "short" ? copy.asking : copy.ask}</span>
           </button>
-        ) : null}
-        {answer ? (
-          <button className="button secondary" type="button" disabled={busy} onClick={() => void playAnswer()}>
-            {copy.playAnswer}
-          </button>
-        ) : null}
+        </div>
       </div>
+
       {error ? <p className="status error">{error}</p> : null}
+
       {answer ? (
-        <div className="stack">
-          <p className="summary">{answer.answer}</p>
-          {answer.quote ? <p className="quote">“{answer.quote}”</p> : null}
-          {!answer.found ? (
-            <p className="status">{bilingual(copy.answerNotInBook, "The book does not contain this answer.")}</p>
+        <div className="ask-thread stack">
+          {lastQuestion ? (
+            <div className="asked-chip">
+              <span>{lastQuestion}</span>
+            </div>
           ) : null}
+
+          <div className="ask-answer-block stack">
+            <p className="summary ask-answer-text">{answer.answer}</p>
+
+            {answer.quote ? (
+              <figure className="quote-card">
+                <figcaption className="quote-source">
+                  <OpenBookQuoteIcon size={13} />
+                  <span className="quote-book-title">{title}</span>
+                </figcaption>
+                <blockquote className="quote" lang={quoteLang}>
+                  “{answer.quote}”
+                </blockquote>
+              </figure>
+            ) : null}
+
+            {!answer.found ? (
+              <p className="status">
+                {bilingual(copy.answerNotInBook, "The book does not contain this answer.")}
+              </p>
+            ) : null}
+
+            <div className="actions">
+              <button
+                className="button secondary btn-sm"
+                type="button"
+                disabled={busy}
+                onClick={() => void ask("explain")}
+              >
+                {busy && busyMode === "explain" ? <SpinnerIcon size={13} /> : null}
+                <span>{busy && busyMode === "explain" ? copy.explaining : copy.explainThis}</span>
+              </button>
+              <button
+                className="button secondary btn-sm"
+                type="button"
+                disabled={busy}
+                onClick={() => void playAnswer()}
+              >
+                {busy && busyMode === "audio" ? <SpinnerIcon size={13} /> : <HeadphonesIcon size={14} />}
+                <span>{copy.playAnswer}</span>
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
+
       {audio ? (
         <AudioPlayer
           key={`${audio.hash}-${audio.parts}`}
@@ -239,6 +303,6 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           languageLabel={copy.yourAnswer}
         />
       ) : null}
-    </div>
+    </section>
   );
 }

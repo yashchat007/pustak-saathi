@@ -3,6 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AskPanel } from "@/components/AskPanel";
 import { AudioPlayer } from "@/components/AudioPlayer";
+import {
+  ArrowRightIcon,
+  BookmarkReviewIcon,
+  BookSpineIcon,
+  BrandMarkIcon,
+  HeadphonesIcon,
+  RefreshIcon,
+  SpinnerIcon,
+  TranslateIcon,
+  htmlLangFor,
+} from "@/components/Icons";
 import { QuizCard } from "@/components/QuizCard";
 import { ReviewMissed } from "@/components/ReviewMissed";
 import { UploadBox } from "@/components/UploadBox";
@@ -154,6 +165,7 @@ export function HomeApp() {
 
   useEffect(() => {
     outputLanguageRef.current = outputLanguageId;
+    document.documentElement.lang = htmlLangFor(outputLanguageId);
   }, [outputLanguageId]);
 
   useEffect(() => {
@@ -1037,111 +1049,31 @@ export function HomeApp() {
     });
   }
 
+  const activeLanguage = OUTPUT_LANGUAGES[outputLanguageId];
+
   return (
     <main className="shell">
-      <header className="brand">
-        <p className="eyebrow">{flow.eyebrow}</p>
-        <h1>Pustak Saathi</h1>
-        <p className="lede">{flow.lede}</p>
-      </header>
-
-      <section className="card stack">
-        <label className="language-choice">
-          {copy.outputLanguage}
-          <span>{flow.languageScope}</span>
-          <select
-            value={outputLanguageId}
-            disabled={busy}
-            onChange={(event) => void onOutputLanguage(parseOutputLanguage(event.target.value))}
-          >
-            {OUTPUT_LANGUAGE_IDS.map((id) => (
-              <option key={id} value={id}>
-                {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="language-choice">
-          {copy.scannedPdfLanguage}
-          <select
-            value={bookLanguage}
-            disabled={busy}
-            onChange={(event) => setBookLanguage(parseDocLanguage(event.target.value))}
-          >
-            <option value="en-IN">English</option>
-            {OUTPUT_LANGUAGE_IDS.map((id) => (
-              <option key={id} value={OUTPUT_LANGUAGES[id].docCode}>
-                {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <UploadBox disabled={busy} fileName={fileName} language={outputLanguageId} onFile={onFile} />
-
-        <div className="actions">
-          {samples.map((sample) => (
-            <button
-              key={sample.id}
-              className="button secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => void onSample(sample)}
-            >
-              {flow.trySample}: {sample.title}
-            </button>
-          ))}
-          <button className="button secondary" type="button" disabled={busy} onClick={() => setShowReview((value) => !value)}>
-            {copy.reviewMissed}
-          </button>
-        </div>
-
-        {textLength !== undefined ? (
-          <p className="meta">
-            {flow.extractedPrefix}: {textLength.toLocaleString()} {flow.characters}
-            {pageCount !== undefined ? `, ${pageCount} ${pageCount === 1 ? flow.page : flow.pages}` : ""}.
-          </p>
-        ) : null}
-
-        <div className="actions">
-          <button
-            className="button"
-            type="button"
-            disabled={busy || !bookText || Boolean(summary)}
-            onClick={() => void onSummarize()}
-          >
-            {summary ? copy.summaryReadyButton : copy.getSummary}
-          </button>
-        </div>
-
-        {status.message ? (
-          <p className={`status ${status.kind === "error" ? "error" : status.kind === "ok" ? "ok" : ""}`}>
-            {status.message}
-          </p>
-        ) : null}
-
-        {summary && (!audio || audioFailed || quizFailed) ? (
-          <div className="actions">
-            {summary && !audio && !audioFailed ? (
-              <button className="button secondary" type="button" disabled={busy} onClick={() => void onListen()}>
-                {copy.listen}
+      <div className="studio" data-lang={outputLanguageId}>
+        <header className="topbar">
+          <div className="topbar-inner">
+            <div className="brand-lockup">
+              <BrandMarkIcon size={30} />
+              <span className="brand-wordmark">Pustak Saathi</span>
+            </div>
+            <div className="topbar-actions">
+              <button
+                className={showReview ? "review-toggle is-active" : "review-toggle"}
+                type="button"
+                disabled={busy}
+                aria-pressed={showReview}
+                onClick={() => setShowReview((value) => !value)}
+              >
+                <BookmarkReviewIcon size={15} />
+                <span>{copy.reviewMissed}</span>
               </button>
-            ) : null}
-            {audioFailed ? (
-              <button className="button secondary" type="button" disabled={busy} onClick={() => void onRetryAudio()}>
-                {copy.retryAudio}
-              </button>
-            ) : null}
-            {quizFailed ? (
-              <button className="button secondary" type="button" disabled={busy} onClick={() => void onRetryQuiz()}>
-                {copy.retryQuiz}
-              </button>
-            ) : null}
+            </div>
           </div>
-        ) : null}
-
-        {progressWarning ? <p className="status">{progressWarning}</p> : null}
+        </header>
 
         {showReview && userId ? (
           <ReviewMissed
@@ -1153,65 +1085,299 @@ export function HomeApp() {
         ) : null}
 
         {summary ? (
-          <div className="stack">
-            <h2>{copy.summaryHeading}</h2>
-            {chapterNote ? <p className="meta">{chapterNote}</p> : null}
-            <p className="summary">{summary}</p>
-            <div className="actions">
+          <section className="language-strip is-compact" aria-label={copy.outputLanguage}>
+            <div className="language-strip-head">
+              <span className="language-strip-label">{copy.outputLanguage}</span>
+              <span className="language-strip-scope">{flow.languageScope}</span>
+            </div>
+            <div className="language-rail" role="group" aria-label={copy.outputLanguage}>
+              {OUTPUT_LANGUAGE_IDS.map((id) => {
+                const meta = OUTPUT_LANGUAGES[id];
+                const isSelected = outputLanguageId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={isSelected ? "lang-pill is-active" : "lang-pill"}
+                    aria-pressed={isSelected}
+                    disabled={busy}
+                    onClick={() => void onOutputLanguage(parseOutputLanguage(id))}
+                  >
+                    <span className="lang-native" lang={htmlLangFor(id)}>
+                      {isSelected ? <span className="lang-active-dot" aria-hidden="true" /> : null}
+                      {meta.nativeName}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        <div className={summary ? "compact-upload-wrap" : "landing-stage"}>
+          {!summary ? (
+            <>
+              <div className="hero">
+                <p className="eyebrow">
+                  <span className="eyebrow-dot" aria-hidden="true" />
+                  <span>{flow.eyebrow}</span>
+                </p>
+                <h1>Pustak Saathi</h1>
+                <p className="lede">{flow.lede}</p>
+              </div>
+
+              <section className="language-strip" aria-label={copy.outputLanguage}>
+                <div className="language-strip-head">
+                  <span className="language-strip-label">{copy.outputLanguage}</span>
+                  <span className="language-strip-scope">{flow.languageScope}</span>
+                </div>
+                <div className="language-rail" role="group" aria-label={copy.outputLanguage}>
+                  {OUTPUT_LANGUAGE_IDS.map((id) => {
+                    const meta = OUTPUT_LANGUAGES[id];
+                    const isSelected = outputLanguageId === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={isSelected ? "lang-pill is-active" : "lang-pill"}
+                        aria-pressed={isSelected}
+                        disabled={busy}
+                        onClick={() => void onOutputLanguage(parseOutputLanguage(id))}
+                      >
+                        <span className="lang-native" lang={htmlLangFor(id)}>
+                          {isSelected ? <span className="lang-active-dot" aria-hidden="true" /> : null}
+                          {meta.nativeName}
+                        </span>
+                        <span className="lang-en">{meta.englishName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          ) : null}
+
+          <section className="book-stage">
+            <div className="book-stage-meta">
+              <label className="language-choice">
+                <span>{copy.scannedPdfLanguage}</span>
+                <select
+                  value={bookLanguage}
+                  disabled={busy}
+                  onChange={(event) => setBookLanguage(parseDocLanguage(event.target.value))}
+                >
+                  <option value="en-IN">English</option>
+                  {OUTPUT_LANGUAGE_IDS.map((id) => (
+                    <option key={id} value={OUTPUT_LANGUAGES[id].docCode}>
+                      {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {textLength !== undefined ? (
+                <p className="extracted-pill">
+                  {flow.extractedPrefix}: {textLength.toLocaleString()} {flow.characters}
+                  {pageCount !== undefined ? `, ${pageCount} ${pageCount === 1 ? flow.page : flow.pages}` : ""}.
+                </p>
+              ) : null}
+            </div>
+
+            <UploadBox disabled={busy} fileName={fileName} language={outputLanguageId} onFile={onFile} />
+
+            {!summary && samples.length > 0 ? (
+              <div className="sample-shelf">
+                <p className="shelf-heading">{flow.trySample}</p>
+                <div className="shelf-books">
+                  {samples.map((sample, sampleIdx) => (
+                    <button
+                      key={sample.id}
+                      className="sample-book-card"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSample(sample)}
+                    >
+                      <span className="book-left">
+                        <span className={`book-cover-swatch is-${sampleIdx % 2}`} aria-hidden="true">
+                          <BookSpineIcon size={16} />
+                        </span>
+                        <span
+                          className={sample.language === "en" ? "book-cover-title is-latin" : "book-cover-title"}
+                        >
+                          {sample.title}
+                        </span>
+                      </span>
+                      <ArrowRightIcon size={16} className="book-arrow" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="stage-cta-row">
               <button
-                className="button secondary"
+                className="button"
                 type="button"
-                disabled={translateStatus.kind === "working"}
-                onClick={() => void onShowEnglish()}
+                disabled={busy || !bookText || Boolean(summary)}
+                onClick={() => void onSummarize()}
               >
-                {showEnglish ? copy.hideEnglish : copy.showInEnglish}
+                {status.kind === "working" ? <SpinnerIcon size={15} /> : null}
+                <span>{summary ? copy.summaryReadyButton : copy.getSummary}</span>
               </button>
             </div>
-            {translateStatus.message ? (
-              <p className={`status ${translateStatus.kind === "error" ? "error" : ""}`}>
-                {translateStatus.message}
-              </p>
+
+            {status.message || progressWarning ? (
+              <div className="stage-status-stack">
+                {status.message ? (
+                  <p
+                    className={`status ${
+                      status.kind === "error"
+                        ? "error"
+                        : status.kind === "ok"
+                          ? "ok"
+                          : status.kind === "working"
+                            ? "status-working"
+                            : ""
+                    }`}
+                  >
+                    {status.kind === "working" ? <SpinnerIcon size={14} /> : null}
+                    <span>{status.message}</span>
+                  </p>
+                ) : null}
+                {progressWarning ? <p className="status partly">{progressWarning}</p> : null}
+              </div>
             ) : null}
-            {showEnglish && englishSummary ? <p className="summary">{englishSummary}</p> : null}
+          </section>
+        </div>
+
+        {summary ? (
+          <div className="workspace-split">
+            <article className="reading-pane stack">
+              <div className="folio-head">
+                <div className="folio-title-group">
+                  <h2>{copy.summaryHeading}</h2>
+                  <span className="script-tag" lang={htmlLangFor(outputLanguageId)}>
+                    {activeLanguage.nativeName}
+                  </span>
+                </div>
+                <div className="actions">
+                  {summary && !audio && !audioFailed ? (
+                    <button
+                      className="button is-acoustic btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onListen()}
+                    >
+                      <HeadphonesIcon size={15} />
+                      <span>{copy.listen}</span>
+                    </button>
+                  ) : null}
+                  {audioFailed ? (
+                    <button
+                      className="button secondary btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onRetryAudio()}
+                    >
+                      <RefreshIcon size={14} />
+                      <span>{copy.retryAudio}</span>
+                    </button>
+                  ) : null}
+                  {quizFailed ? (
+                    <button
+                      className="button secondary btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onRetryQuiz()}
+                    >
+                      <RefreshIcon size={14} />
+                      <span>{copy.retryQuiz}</span>
+                    </button>
+                  ) : null}
+                  <button
+                    className="button secondary btn-sm"
+                    type="button"
+                    disabled={translateStatus.kind === "working"}
+                    onClick={() => void onShowEnglish()}
+                  >
+                    <TranslateIcon size={14} />
+                    <span>{showEnglish ? copy.hideEnglish : copy.showInEnglish}</span>
+                  </button>
+                </div>
+              </div>
+
+              {fileName ? <p className="meta">{fileName}</p> : null}
+              {chapterNote ? <p className="status">{chapterNote}</p> : null}
+
+              <p className="summary">{summary}</p>
+
+              {translateStatus.message ? (
+                <p
+                  className={`status ${
+                    translateStatus.kind === "error"
+                      ? "error"
+                      : translateStatus.kind === "working"
+                        ? "status-working"
+                        : ""
+                  }`}
+                >
+                  {translateStatus.kind === "working" ? <SpinnerIcon size={14} /> : null}
+                  <span>{translateStatus.message}</span>
+                </p>
+              ) : null}
+
+              {showEnglish && englishSummary ? (
+                <div className="english-folio stack" lang="en">
+                  <div className="english-folio-head">
+                    <TranslateIcon size={14} />
+                  </div>
+                  <p className="summary english-folio-body">{englishSummary}</p>
+                </div>
+              ) : null}
+
+              {audio ? (
+                <AudioPlayer
+                  key={`${audio.hash}-${audio.parts}`}
+                  hash={audio.hash}
+                  parts={audio.parts}
+                  language={outputLanguageId}
+                />
+              ) : null}
+            </article>
+
+            <aside className="companion-rail">
+              {summary && bookText && fileHash && fileName ? (
+                <AskPanel
+                  key={`${fileHash}-${outputLanguageId}`}
+                  fileHash={fileHash}
+                  bookText={bookText}
+                  title={fileName}
+                  language={outputLanguageId}
+                />
+              ) : null}
+
+              {summary && questions && quizLanguage === outputLanguageId && fileName && userId ? (
+                <QuizCard
+                  key={`${fileHash ?? "quiz"}-${outputLanguageId}`}
+                  questions={questions}
+                  book={fileName}
+                  userId={userId}
+                  language={outputLanguageId}
+                  onProgressWarning={onProgressWarning}
+                  onReviewChange={bumpReview}
+                />
+              ) : null}
+            </aside>
           </div>
         ) : null}
 
-        {audio ? (
-          <AudioPlayer
-            key={`${audio.hash}-${audio.parts}`}
-            hash={audio.hash}
-            parts={audio.parts}
-            language={outputLanguageId}
-          />
-        ) : null}
-
-        {summary && questions && quizLanguage === outputLanguageId && fileName && userId ? (
-          <QuizCard
-            key={`${fileHash ?? "quiz"}-${outputLanguageId}`}
-            questions={questions}
-            book={fileName}
-            userId={userId}
-            language={outputLanguageId}
-            onProgressWarning={onProgressWarning}
-            onReviewChange={bumpReview}
-          />
-        ) : null}
-
-        {summary && bookText && fileHash && fileName ? (
-          <AskPanel
-            key={`${fileHash}-${outputLanguageId}`}
-            fileHash={fileHash}
-            bookText={bookText}
-            title={fileName}
-            language={outputLanguageId}
-          />
-        ) : null}
-      </section>
-
-      <p className="footer-note">
-        {copy.summaryHeading}
-      </p>
-      <p className="powered-by">Powered by Sarvam AI</p>
+        <footer className="colophon">
+          <div className="colophon-inner">
+            <p className="footer-note">{copy.summaryHeading}</p>
+            <p className="powered-by">Powered by Sarvam AI</p>
+          </div>
+        </footer>
+      </div>
     </main>
   );
 }

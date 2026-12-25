@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { MicIcon, SpinnerIcon, StopIcon } from "@/components/Icons";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { TranscribeResponse } from "@/lib/contracts";
 import { micStartErrorMessage } from "@/lib/mic-errors";
@@ -29,6 +30,8 @@ const MIME_CHOICES = [
   { mimeType: "audio/ogg", filename: "answer.ogg" },
   { mimeType: "audio/aac", filename: "answer.mp4" },
 ];
+
+const BAR_WEIGHTS = [0.45, 0.85, 1, 0.78, 0.5];
 
 function pickMimeType(): { mimeType: string; filename: string } {
   if (typeof MediaRecorder !== "undefined") {
@@ -291,9 +294,9 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
   }
 
   return (
-    <div className="mic-control">
+    <div className={recording ? "mic-control is-recording" : "mic-control"}>
       <button
-        className="button secondary"
+        className={`mic-btn${recording ? " is-recording" : ""}${busy ? " is-busy" : ""}`}
         type="button"
         disabled={disabled || busy}
         aria-label={
@@ -305,13 +308,30 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
         }
         onClick={() => void onClick()}
       >
-        {busy ? copy.transcribing : recording ? copy.stop : copy.mic}
+        {busy ? (
+          <>
+            <SpinnerIcon size={14} />
+            <span className="mic-btn-label">{copy.transcribing}</span>
+          </>
+        ) : recording ? (
+          <>
+            <span className="mic-pulse-dot" aria-hidden="true" />
+            <StopIcon size={12} />
+            <span className="mic-btn-label">{copy.stop}</span>
+            <span className="mic-bars" aria-hidden="true">
+              {BAR_WEIGHTS.map((weight, index) => {
+                const height = Math.max(22, Math.min(100, Math.round(24 + level * weight * 76)));
+                return <span key={index} className="mic-bar" style={{ height: `${height}%` }} />;
+              })}
+            </span>
+          </>
+        ) : (
+          <>
+            <MicIcon size={15} />
+            <span className="mic-btn-label">{copy.mic}</span>
+          </>
+        )}
       </button>
-      {recording ? (
-        <div className="mic-level" aria-hidden="true">
-          <div className="mic-level-fill" style={{ width: `${Math.round(level * 100)}%` }} />
-        </div>
-      ) : null}
     </div>
   );
 });

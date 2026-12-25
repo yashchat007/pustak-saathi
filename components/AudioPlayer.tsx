@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { HeadphonesIcon, PauseIcon, PlayIcon, RefreshIcon } from "@/components/Icons";
 import { nextAudioPart } from "@/lib/audio-parts";
 import { audioPartLabel, flowCopy } from "@/lib/flow-copy";
 import { uiCopy } from "@/lib/ui-copy";
@@ -12,12 +13,38 @@ type AudioPlayerProps = {
   languageLabel?: string;
 };
 
+const PLAYBACK_RATES = [0.85, 1, 1.25, 1.5] as const;
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return "0:00";
+  }
+  const whole = Math.floor(seconds);
+  const mins = Math.floor(whole / 60);
+  const secs = whole % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
 export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: AudioPlayerProps) {
   const [part, setPart] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [rateIndex, setRateIndex] = useState(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playWhenReadyRef = useRef(false);
   const src = `/api/audio?hash=${encodeURIComponent(hash)}&part=${part}`;
+  const label = languageLabel ?? audioPartLabel(language, part + 1, parts);
+  const rate = PLAYBACK_RATES[rateIndex] ?? 1;
+  const progress = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.playbackRate = rate;
+    }
+  }, [rate, src]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -41,33 +68,153 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: Aud
     };
   }, [src]);
 
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (!audio) {
+      return;
+    }
+    if (audio.paused) {
+      setFailed(false);
+      void audio.play().catch(() => setFailed(true));
+    } else {
+      audio.pause();
+    }
+  }
+
+  function switchPart(nextPart: number) {
+    if (nextPart === part) {
+      return;
+    }
+    playWhenReadyRef.current = playing;
+    setCurrentTime(0);
+    setDuration(0);
+    setFailed(false);
+    setPart(nextPart);
+  }
+
+  function cycleRate() {
+    setRateIndex((current) => (current + 1) % PLAYBACK_RATES.length);
+  }
+
   return (
-    <div className="player">
-      <p className="meta">
-        {languageLabel ?? audioPartLabel(language, part + 1, parts)}
-      </p>
+    <div className={playing ? "player audio-deck is-playing" : "player audio-deck"}>
+      <div className="deck-head">
+        <div className="deck-title">
+          <HeadphonesIcon size={15} className="deck-head-icon" />
+          <p className="deck-label">{label}</p>
+        </div>
+        <div className="deck-head-right">
+          <span className="deck-eq" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+          <button
+            className="deck-rate-btn"
+            type="button"
+            onClick={cycleRate}
+            aria-label={`${rate}x`}
+          >
+            {rate}x
+          </button>
+        </div>
+      </div>
+
       <audio
+        className="sr-audio"
         key={src}
         ref={audioRef}
-        controls
         preload="metadata"
         src={src}
-        aria-label={languageLabel ?? audioPartLabel(language, part + 1, parts)}
+        aria-label={label}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onLoadedMetadata={(event) => {
+          event.currentTarget.playbackRate = rate;
+          setDuration(event.currentTarget.duration || 0);
+        }}
         onEnded={() => {
           const next = nextAudioPart(part, parts);
           if (next !== null) {
             playWhenReadyRef.current = true;
+            setCurrentTime(0);
+            setDuration(0);
             setPart(next);
+          } else {
+            setPlaying(false);
           }
         }}
-        onError={() => setFailed(true)}
-        onLoadedData={() => setFailed(false)}
+        onError={() => {
+          setPlaying(false);
+          setFailed(true);
+        }}
+        onLoadedData={(event) => {
+          setFailed(false);
+          setDuration(event.currentTarget.duration || 0);
+        }}
       />
+
+      <div className="deck-controls">
+        <button
+          className="deck-play-btn"
+          type="button"
+          onClick={togglePlay}
+          aria-label={playing ? uiCopy(language).stop : uiCopy(language).listen}
+        >
+          {playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+        </button>
+
+        <div className="deck-track-wrap">
+          <input
+            className="deck-scrubber"
+            type="range"
+            min={0}
+            max={duration > 0 ? duration : 1}
+            step={0.1}
+            value={Math.min(currentTime, duration > 0 ? duration : 0)}
+            disabled={duration <= 0}
+            aria-label={label}
+            style={{ "--progress": `${progress}%` } as React.CSSProperties}
+            onChange={(event) => {
+              const nextTime = Number(event.target.value);
+              const audio = audioRef.current;
+              if (audio && Number.isFinite(nextTime)) {
+                audio.currentTime = nextTime;
+                setCurrentTime(nextTime);
+              }
+            }}
+          />
+          <div className="deck-times">
+            <span>{formatTime(currentTime)}</span>
+            <span>{formatTime(duration)}</span>
+          </div>
+        </div>
+      </div>
+
+      {parts > 1 ? (
+        <div className="deck-parts">
+          {Array.from({ length: parts }, (_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              className={idx === part ? "deck-part-pill is-active" : "deck-part-pill"}
+              aria-pressed={idx === part}
+              onClick={() => switchPart(idx)}
+            >
+              {idx + 1}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {failed ? (
-        <p className="status error">
-          {flowCopy(language).couldNotPlayAudio}{" "}
+        <div className="status error deck-error">
+          <span>{flowCopy(language).couldNotPlayAudio}</span>
           <button
-            className="button secondary"
+            className="button secondary btn-sm"
             type="button"
             onClick={() => {
               setFailed(false);
@@ -78,9 +225,10 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: Aud
               }
             }}
           >
-            {uiCopy(language).retryAudio}
+            <RefreshIcon size={14} />
+            <span>{uiCopy(language).retryAudio}</span>
           </button>
-        </p>
+        </div>
       ) : null}
     </div>
   );
