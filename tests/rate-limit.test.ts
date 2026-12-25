@@ -105,15 +105,23 @@ describe("isSameAppRequest", () => {
 });
 
 describe("clientKeyFromRequest", () => {
-  it("prefers the platform forwarded address over a raw x-forwarded-for value", () => {
-    const trusted = clientKeyFromRequest(
+  it("ignores spoofed forwarding headers and keys the visitor cookie", () => {
+    const spoofed = clientKeyFromRequest(
       requestWith({
         "x-vercel-forwarded-for": "198.51.100.20",
         "x-forwarded-for": "203.0.113.10",
       }),
     );
-    const spoofed = clientKeyFromRequest(requestWith({ "x-forwarded-for": "203.0.113.10" }));
-    assert.notEqual(trusted, spoofed);
+    const otherSpoof = clientKeyFromRequest(requestWith({ "x-forwarded-for": "203.0.113.99" }));
+    assert.equal(spoofed, otherSpoof);
+
+    const first = clientKeyFromRequest(
+      requestWith({ cookie: "pustak_vid=11111111-1111-4111-8111-111111111111" }),
+    );
+    const second = clientKeyFromRequest(
+      requestWith({ cookie: "pustak_vid=22222222-2222-4222-8222-222222222222" }),
+    );
+    assert.notEqual(first, second);
   });
 });
 

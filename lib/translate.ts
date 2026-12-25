@@ -9,6 +9,8 @@ import { DEFAULT_OUTPUT_LANGUAGE, outputLanguage, parseOutputLanguage } from "./
 import {
   getMemoryEnglishSummary,
   getMemoryLangEnglishSummary,
+  getMemoryLangSummary,
+  getMemorySummary,
   saveMemoryEnglishSummary,
   saveMemoryLangEnglishSummary,
 } from "./memory-cache";
@@ -177,12 +179,19 @@ export async function translateSummaryToEnglish(
     const english = translated.join(" ").trim();
 
     if (request.fileHash) {
-      if (language === DEFAULT_OUTPUT_LANGUAGE) {
-        await saveEnglishSummary(request.fileHash, english);
-        saveMemoryEnglishSummary(request.fileHash, english);
-      } else {
-        await saveLangEnglishSummary(request.fileHash, language, english);
-        saveMemoryLangEnglishSummary(request.fileHash, language, english);
+      const storedSummary =
+        language === DEFAULT_OUTPUT_LANGUAGE
+          ? (await getCachedBook(request.fileHash))?.summary_hi?.trim() || getMemorySummary(request.fileHash)
+          : (await getCachedLangBook(request.fileHash, language))?.summary?.trim() ||
+            getMemoryLangSummary(request.fileHash, language);
+      if (storedSummary && storedSummary === request.text.trim()) {
+        if (language === DEFAULT_OUTPUT_LANGUAGE) {
+          await saveEnglishSummary(request.fileHash, english);
+          saveMemoryEnglishSummary(request.fileHash, english);
+        } else {
+          await saveLangEnglishSummary(request.fileHash, language, english);
+          saveMemoryLangEnglishSummary(request.fileHash, language, english);
+        }
       }
     }
 

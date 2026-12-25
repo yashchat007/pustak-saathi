@@ -160,6 +160,14 @@ describe("translateSummaryToEnglish", () => {
         headers: { "Content-Type": "application/json" },
       })) as typeof fetch;
 
+    mock.books.set("bbbbbb123456", {
+      file_hash: "bbbbbb123456",
+      title: "sample",
+      summary_hi: "हामिद मेले गया।",
+      summary_en: null,
+      quiz_json: null,
+      audio_parts: 0,
+    });
     const result = await translateSummaryToEnglish({
       text: "हामिद मेले गया।",
       fileHash: "bbbbbb123456",

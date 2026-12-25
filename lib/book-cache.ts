@@ -108,6 +108,18 @@ function storedLanguageOrHindi(language: string | null | undefined): string {
   return language?.trim() || "hi-IN";
 }
 
+export async function rememberClientExtractedText(
+  fileHash: string,
+  extractedText: string,
+  language?: string | null,
+): Promise<void> {
+  const cached = await lookupBookCache(fileHash);
+  if (cached.extractedText?.trim()) {
+    return;
+  }
+  await rememberExtractedText(fileHash, extractedText, language);
+}
+
 export async function rememberExtractedText(
   fileHash: string,
   extractedText: string,

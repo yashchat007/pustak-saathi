@@ -218,6 +218,22 @@ describe("language-aware routes", () => {
     assert.equal(stored.extractedLanguage, "ta-IN");
     assert.equal(canReuseExtractedText(stored.extractedLanguage, "hi-IN"), false);
 
+    const overwrite = await bookCachePost(
+      sameOrigin("http://127.0.0.1/api/book-cache", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          hash: "abcdef123456",
+          extractedText: "[Page 1]\nदूसरा पाठ",
+          language: "hi-IN",
+        }),
+      }),
+    );
+    assert.equal(overwrite.status, 200);
+    const unchanged = await lookupBookCache("abcdef123456");
+    assert.equal(unchanged.extractedText, "[Page 1]\nதமிழ் உரை");
+    assert.equal(unchanged.extractedLanguage, "ta-IN");
+
     const rejected = await bookCachePost(
       sameOrigin("http://127.0.0.1/api/book-cache", {
         method: "POST",
