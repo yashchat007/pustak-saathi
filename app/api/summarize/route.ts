@@ -1,5 +1,5 @@
 import type { SummarizeResponse } from "@/lib/contracts";
-import { jsonError, readJsonBody } from "@/lib/http";
+import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
 import { readCachedSummary, summarizeBookText } from "@/lib/summarize";
@@ -11,7 +11,12 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(sameApp.error, sameApp.status);
   }
 
-  const parsed = validateSummarizeRequest(await readJsonBody(request));
+  const parsedBody = await readJsonBodyOrResponse(request);
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
+  const parsed = validateSummarizeRequest(parsedBody.value);
   if (!parsed.ok) {
     return jsonError(parsed.error, 400);
   }

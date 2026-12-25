@@ -1,8 +1,20 @@
-import { getCachedBook, saveEnglishSummary } from "./cache";
+import {
+  getCachedBook,
+  getCachedLangBook,
+  saveEnglishSummary,
+  saveLangEnglishSummary,
+} from "./cache";
 import type { TranslateRequest, TranslateResponse } from "./contracts";
-import { getMemoryEnglishSummary, saveMemoryEnglishSummary } from "./memory-cache";
-import { SarvamConfigError, SarvamRequestError } from "./sarvam";
-import { splitForMayura } from "./text-utils";
+import { DEFAULT_OUTPUT_LANGUAGE, outputLanguage, parseOutputLanguage } from "./languages";
+import {
+  getMemoryEnglishSummary,
+  getMemoryLangEnglishSummary,
+  saveMemoryEnglishSummary,
+  saveMemoryLangEnglishSummary,
+} from "./memory-cache";
+import { shareInflight } from "./inflight";
+import { SarvamConfigError, SarvamRequestError, sarvamFetch } from "./sarvam";
+import { splitForMayura, splitForSarvamTranslate } from "./text-utils";
 
 const SARVAM_TRANSLATE_URL = "https://api.sarvam.ai/translate";
 
@@ -18,6 +30,16 @@ function readApiKey(): string {
   return key;
 }
 
+function shouldSkipTranslateFallback(error: unknown): boolean {
+  if (error instanceof SarvamConfigError) {
+    return true;
+  }
+  return (
+    error instanceof SarvamRequestError &&
+    (error.status === 401 || error.status === 402 || error.status === 403 || error.status === 429)
+  );
+}
+
 function publicTranslateError(status: number): SarvamRequestError {
   if (status === 402) {
     return new SarvamRequestError("Sarvam credits are exhausted. Please try again later.", 402);
@@ -28,12 +50,19 @@ function publicTranslateError(status: number): SarvamRequestError {
   if (status === 429) {
     return new SarvamRequestError("Sarvam is rate limiting requests. Please wait and try again.", 429);
   }
-  return new SarvamRequestError("Could not translate the summary into English.", status >= 400 && status < 600 ? status : 502);
+  return new SarvamRequestError(
+    "Could not translate the summary into English.",
+    status >= 400 && status < 600 ? status : 502,
+  );
 }
 
-export async function translateChunkToEnglish(text: string): Promise<string> {
+async function translateChunk(
+  text: string,
+  sourceLanguage: string,
+  model: "sarvam-translate:v1" | "mayura:v1",
+): Promise<string> {
   const apiKey = readApiKey();
-  const response = await fetch(SARVAM_TRANSLATE_URL, {
+  const response = await sarvamFetch(SARVAM_TRANSLATE_URL, {
     method: "POST",
     headers: {
       "api-subscription-key": apiKey,
@@ -41,9 +70,10 @@ export async function translateChunkToEnglish(text: string): Promise<string> {
     },
     body: JSON.stringify({
       input: text,
-      source_language_code: "hi-IN",
+      source_language_code: sourceLanguage,
       target_language_code: "en-IN",
-      model: "mayura:v1",
+      model,
+      mode: "formal",
     }),
   });
 
@@ -65,38 +95,97 @@ export async function translateChunkToEnglish(text: string): Promise<string> {
   return translated;
 }
 
-export async function readCachedEnglishSummary(request: TranslateRequest): Promise<TranslateResponse | null> {
-  if (request.fileHash) {
+export async function translateChunkToEnglish(
+  text: string,
+  sourceLanguage = "hi-IN",
+): Promise<string> {
+  try {
+    return await translateChunk(text, sourceLanguage, "sarvam-translate:v1");
+  } catch (error) {
+    if (shouldSkipTranslateFallback(error)) {
+      throw error;
+    }
+    return translateChunk(text, sourceLanguage, "mayura:v1");
+  }
+}
+
+export async function readCachedEnglishSummary(
+  request: TranslateRequest,
+): Promise<TranslateResponse | null> {
+  if (!request.fileHash) {
+    return null;
+  }
+  const language = parseOutputLanguage(request.language);
+  if (language === DEFAULT_OUTPUT_LANGUAGE) {
     const cached = await getCachedBook(request.fileHash);
     const cachedEnglish = cached?.summary_en?.trim() || getMemoryEnglishSummary(request.fileHash);
     if (cachedEnglish) {
       return { translated_text: cachedEnglish, cached: true };
     }
+    return null;
+  }
+
+  const cached = await getCachedLangBook(request.fileHash, language);
+  const cachedEnglish =
+    cached?.summary_en?.trim() || getMemoryLangEnglishSummary(request.fileHash, language);
+  if (cachedEnglish) {
+    return { translated_text: cachedEnglish, cached: true };
   }
   return null;
 }
 
-export async function translateSummaryToEnglish(request: TranslateRequest): Promise<TranslateResponse> {
+export async function translateSummaryToEnglish(
+  request: TranslateRequest,
+): Promise<TranslateResponse> {
   const cached = await readCachedEnglishSummary(request);
   if (cached) {
     return cached;
   }
 
-  const pieces = splitForMayura(request.text);
-  if (pieces.length === 0) {
-    throw new SarvamRequestError("The summary is empty.", 400);
-  }
+  const language = parseOutputLanguage(request.language);
+  const inflightKey = request.fileHash
+    ? `translate:${request.fileHash}:${language}`
+    : `translate:text:${language}:${request.text}`;
+  return shareInflight(inflightKey, async () => {
+    const again = await readCachedEnglishSummary(request);
+    if (again) {
+      return again;
+    }
 
-  const translated: string[] = [];
-  for (const piece of pieces) {
-    translated.push(await translateChunkToEnglish(piece));
-  }
-  const english = translated.join(" ").trim();
+    const sourceLanguage = outputLanguage(language).translateCode;
+    const pieces = splitForSarvamTranslate(request.text);
+    if (pieces.length === 0) {
+      throw new SarvamRequestError("The summary is empty.", 400);
+    }
 
-  if (request.fileHash) {
-    await saveEnglishSummary(request.fileHash, english);
-    saveMemoryEnglishSummary(request.fileHash, english);
-  }
+    const translated: string[] = [];
+    for (const piece of pieces) {
+      try {
+        translated.push(await translateChunk(piece, sourceLanguage, "sarvam-translate:v1"));
+      } catch (error) {
+        if (shouldSkipTranslateFallback(error)) {
+          throw error;
+        }
+        const mayuraPieces = splitForMayura(piece);
+        const mayuraTranslated: string[] = [];
+        for (const mayuraPiece of mayuraPieces) {
+          mayuraTranslated.push(await translateChunk(mayuraPiece, sourceLanguage, "mayura:v1"));
+        }
+        translated.push(mayuraTranslated.join(" ").trim());
+      }
+    }
+    const english = translated.join(" ").trim();
 
-  return { translated_text: english, cached: false };
+    if (request.fileHash) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        await saveEnglishSummary(request.fileHash, english);
+        saveMemoryEnglishSummary(request.fileHash, english);
+      } else {
+        await saveLangEnglishSummary(request.fileHash, language, english);
+        saveMemoryLangEnglishSummary(request.fileHash, language, english);
+      }
+    }
+
+    return { translated_text: english, cached: false };
+  });
 }

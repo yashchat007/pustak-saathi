@@ -24,6 +24,14 @@ describe("Devanagari font coverage", () => {
     const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 
     assert.match(layout, /Noto_Sans_Devanagari/);
+    assert.match(layout, /Noto_Sans_Bengali/);
+    assert.match(layout, /Noto_Sans_Tamil/);
+    assert.match(layout, /Noto_Sans_Telugu/);
+    assert.match(layout, /Noto_Sans_Gujarati/);
+    assert.match(layout, /Noto_Sans_Kannada/);
+    assert.match(layout, /Noto_Sans_Malayalam/);
+    assert.match(layout, /Noto_Sans_Gurmukhi/);
+    assert.match(layout, /Noto_Sans_Oriya/);
     assert.match(layout, /subsets:\s*\["latin", "devanagari"\]/);
     assert.match(layout, /display:\s*"swap"/);
     assert.match(layout, /--font-devanagari/);

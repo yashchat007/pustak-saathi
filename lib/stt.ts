@@ -1,4 +1,5 @@
-import { SarvamConfigError, SarvamRequestError } from "./sarvam";
+import { outputLanguage, parseOutputLanguage } from "./languages";
+import { SarvamConfigError, SarvamRequestError, sarvamFetch } from "./sarvam";
 
 const SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text";
 export const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
@@ -8,6 +9,7 @@ export type TranscribeInput = {
   bytes: Buffer;
   filename: string;
   mimeType: string;
+  language?: string;
 };
 
 type SttResponse = {
@@ -28,12 +30,15 @@ export function normalizeAudioMime(mimeType: string): string {
 
 export function filenameForAudio(mimeType: string, originalName?: string): string {
   const name = originalName?.trim() ?? "";
-  if (name === "answer.webm" || name === "answer.mp4") {
+  if (name === "answer.webm" || name === "answer.mp4" || name === "answer.ogg") {
     return name;
   }
   const mime = normalizeAudioMime(mimeType);
   if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) {
     return "answer.mp4";
+  }
+  if (mime.includes("ogg") || mime.includes("opus")) {
+    return "answer.ogg";
   }
   return "answer.webm";
 }
@@ -42,11 +47,13 @@ export function validateAudioUpload(options: {
   size: number;
   mimeType: string;
   filename: string;
+  maxBytes?: number;
 }): { ok: true } | { ok: false; error: string } {
   if (options.size <= 0) {
     return { ok: false, error: "रिकॉर्डिंग खाली है। Please record a short answer." };
   }
-  if (options.size > MAX_AUDIO_BYTES) {
+  const maxBytes = options.maxBytes ?? MAX_AUDIO_BYTES;
+  if (options.size > maxBytes) {
     return { ok: false, error: "रिकॉर्डिंग बहुत बड़ी है। Keep it under about 4 MB and 30 seconds." };
   }
   const mime = normalizeAudioMime(options.mimeType).toLowerCase();
@@ -54,13 +61,20 @@ export function validateAudioUpload(options: {
   const allowed =
     mime.includes("webm") ||
     mime.includes("mp4") ||
+    mime.includes("m4a") ||
+    mime.includes("aac") ||
     mime.includes("mpeg") ||
     mime.includes("ogg") ||
+    mime.includes("opus") ||
     mime.includes("wav") ||
+    mime === "application/octet-stream" ||
     name.endsWith(".webm") ||
-    name.endsWith(".mp4");
+    name.endsWith(".mp4") ||
+    name.endsWith(".ogg") ||
+    name.endsWith(".m4a") ||
+    name.endsWith(".aac");
   if (!allowed) {
-    return { ok: false, error: "यह ऑडियो प्रकार नहीं चल सकता। Use a short WebM or MP4 recording." };
+    return { ok: false, error: "यह ऑडियो प्रकार नहीं चल सकता। Use a short WebM, MP4, or OGG recording." };
   }
   return { ok: true };
 }
@@ -85,9 +99,9 @@ export async function transcribeAnswer(input: TranscribeInput): Promise<string> 
   form.append("file", blob, filename);
   form.append("model", "saaras:v4");
   form.append("mode", "transcribe");
-  form.append("language_code", "hi-IN");
+  form.append("language_code", outputLanguage(parseOutputLanguage(input.language)).sttCode);
 
-  const response = await fetch(SARVAM_STT_URL, {
+  const response = await sarvamFetch(SARVAM_STT_URL, {
     method: "POST",
     headers: {
       "api-subscription-key": apiKey,

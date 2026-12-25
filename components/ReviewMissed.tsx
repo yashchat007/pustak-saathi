@@ -3,22 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
+import { isOutputLanguageId, languageFromQuestionText } from "@/lib/languages";
 import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "@/lib/review-copy";
 
 type ReviewMissedProps = {
   userId: string;
   refreshKey: number;
+  language?: string;
   onProgressWarning: (message: string) => void;
 };
 
 function verdictLabel(verdict: GradeVerdict): string {
   if (verdict === "correct") {
-    return "सही";
+    return "सही / Correct";
   }
   if (verdict === "partly") {
-    return "आंशिक रूप से सही";
+    return "आंशिक रूप से सही / Partly correct";
   }
-  return "गलत";
+  return "गलत / Wrong";
 }
 
 function verdictClass(verdict: GradeVerdict): string {
@@ -40,7 +42,22 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMissedProps) {
+export function ReviewMissed({
+  userId,
+  refreshKey,
+  language = "hi",
+  onProgressWarning,
+}: ReviewMissedProps) {
+  function missedLanguage(item: MissedQuestion): string {
+    if (isOutputLanguageId(item.language)) {
+      return item.language;
+    }
+    const detected = languageFromQuestionText(`${item.question} ${item.expected_answer}`);
+    if (detected === "hi" && language === "mr") {
+      return "mr";
+    }
+    return detected;
+  }
   const [items, setItems] = useState<MissedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, GradeVerdict>>({});
@@ -61,6 +78,21 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
       timersRef.current = [];
     };
   }, []);
+
+  useEffect(() => {
+    const fixedIds = Object.entries(notes)
+      .filter(([, verdict]) => verdict === "correct")
+      .map(([id]) => Number(id));
+    if (fixedIds.length === 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setItems((current) => current.filter((entry) => !fixedIds.includes(Number(entry.id))));
+    }, REVIEW_FIXED_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [notes]);
 
   useEffect(() => {
     let cancelled = false;
@@ -183,8 +215,12 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
           <div className="stack review-item" key={id}>
             <p className="meta">{item.book}</p>
             <p className="quiz-question">{item.question}</p>
+            <label className="quiz-label" htmlFor={`review-answer-${id}`}>
+              आपका उत्तर
+            </label>
             <div className="answer-row">
               <input
+                id={`review-answer-${id}`}
                 className="quiz-input"
                 value={answers[id] ?? ""}
                 disabled={busyId === id}
@@ -196,7 +232,9 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
                 ref={(handle) => {
                   micRefs.current[id] = handle;
                 }}
-                disabled={busyId === id}
+                engine="dictate"
+                language={missedLanguage(item)}
+                disabled={busyId === id || verdict === "correct"}
                 stopSignal={micStops[id] ?? 0}
                 onRecordingChange={(recording) => {
                   setRecordingIds((current) => ({ ...current, [id]: recording }));
@@ -218,7 +256,11 @@ export function ReviewMissed({ userId, refreshKey, onProgressWarning }: ReviewMi
             <button
               className="button"
               type="button"
-              disabled={busyId === id || (!(answers[id] ?? "").trim() && !recordingIds[id])}
+              disabled={
+                busyId === id ||
+                verdict === "correct" ||
+                (!(answers[id] ?? "").trim() && !recordingIds[id])
+              }
               onClick={() => void onCheck(item)}
             >
               Check

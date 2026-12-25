@@ -115,7 +115,7 @@ describe("audit UI copy", () => {
     assert.match(home, /setProgressWarning\(""\)/);
     assert.match(mic, /Transcribing/);
     assert.doesNotMatch(mic, /Listening\.\.\./);
-    assert.match(quiz, /सही उत्तर:/);
+    assert.match(quiz, /सही उत्तर/);
     assert.match(quiz, /stopSignal=\{micStop\}/);
     assert.match(quiz, /verdictRef\.current/);
     assert.doesNotMatch(home, /—/);

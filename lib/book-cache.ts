@@ -1,32 +1,85 @@
 import { clearMemoryAudio, getMemoryAudioPartCount } from "./audio-store";
-import { getCachedBook, invalidateDerivedBookCache, saveExtractedText } from "./cache";
+import {
+  getCachedAudioPartCount,
+  getCachedBook,
+  getCachedLangBook,
+  invalidateDerivedBookCache,
+  saveExtractedText,
+} from "./cache";
 import type { BookCacheResponse } from "./contracts";
 import {
   clearMemoryDerivedBookCache,
+  clearMemoryEmbeddings,
+  clearMemoryLangBooks,
   getMemoryEnglishSummary,
   getMemoryExtractedLanguage,
   getMemoryExtractedText,
+  getMemoryLangAudio,
+  getMemoryLangEnglishSummary,
+  getMemoryLangQuiz,
+  getMemoryLangSummary,
   getMemoryQuiz,
   getMemorySummary,
   saveMemoryExtractedText,
 } from "./memory-cache";
+import { DEFAULT_OUTPUT_LANGUAGE, OUTPUT_LANGUAGE_IDS, parseOutputLanguage } from "./languages";
+import { clearQaChunks } from "./qa";
 import { parseQuizValue } from "./quiz";
 import { canReuseExtractedText, normalizePageMarkers } from "./text-utils";
+import { summaryAudioStorageHash } from "./tts";
 
 export { canReuseExtractedText };
 
-export async function lookupBookCache(fileHash: string): Promise<BookCacheResponse> {
+export async function lookupBookCache(
+  fileHash: string,
+  languageRaw?: string | null,
+): Promise<BookCacheResponse> {
+  const language = parseOutputLanguage(languageRaw);
   const cached = await getCachedBook(fileHash);
-  const summary = cached?.summary_hi?.trim() || getMemorySummary(fileHash);
-  const summaryEn = cached?.summary_en?.trim() || getMemoryEnglishSummary(fileHash);
-  const questions = parseQuizValue(cached?.quiz_json) ?? getMemoryQuiz(fileHash);
-  const audioParts =
-    (cached?.audio_parts && cached.audio_parts > 0 ? cached.audio_parts : null) ??
-    getMemoryAudioPartCount(fileHash) ??
-    0;
   const rawExtracted = cached?.extracted_text?.trim() || getMemoryExtractedText(fileHash);
   const extractedText = rawExtracted ? normalizePageMarkers(rawExtracted) : null;
   const extractedLanguage = cached?.extracted_language?.trim() || getMemoryExtractedLanguage(fileHash);
+
+  if (language === DEFAULT_OUTPUT_LANGUAGE) {
+    const summary = cached?.summary_hi?.trim() || getMemorySummary(fileHash);
+    const summaryEn = cached?.summary_en?.trim() || getMemoryEnglishSummary(fileHash);
+    const questions = parseQuizValue(cached?.quiz_json, language) ?? getMemoryQuiz(fileHash);
+    const audioParts =
+      (cached?.audio_parts && cached.audio_parts > 0 ? cached.audio_parts : null) ??
+      getMemoryAudioPartCount(fileHash) ??
+      0;
+    return {
+      summary: summary || null,
+      summaryEn: summaryEn || null,
+      extractedText: extractedText || null,
+      extractedLanguage: extractedLanguage || null,
+      audioParts,
+      audioHash: fileHash,
+      questions,
+      language,
+    };
+  }
+
+  const langCached = await getCachedLangBook(fileHash, language);
+  const summary = langCached?.summary?.trim() || getMemoryLangSummary(fileHash, language);
+  const summaryEn = langCached?.summary_en?.trim() || getMemoryLangEnglishSummary(fileHash, language);
+  const questions =
+    parseQuizValue(langCached?.quiz_json, language) ?? getMemoryLangQuiz(fileHash, language);
+  const memoryAudio = getMemoryLangAudio(fileHash, language);
+  let audioParts =
+    (langCached?.audio_parts && langCached.audio_parts > 0 ? langCached.audio_parts : null) ??
+    memoryAudio?.audioParts ??
+    0;
+  let audioHash = langCached?.audio_hash || memoryAudio?.audioHash || null;
+  if (audioParts < 1) {
+    const storageHash = await summaryAudioStorageHash(fileHash, language);
+    const storedParts =
+      (await getCachedAudioPartCount(storageHash)) ?? getMemoryAudioPartCount(storageHash) ?? 0;
+    if (storedParts > 0) {
+      audioParts = storedParts;
+      audioHash = storageHash;
+    }
+  }
 
   return {
     summary: summary || null,
@@ -34,7 +87,9 @@ export async function lookupBookCache(fileHash: string): Promise<BookCacheRespon
     extractedText: extractedText || null,
     extractedLanguage: extractedLanguage || null,
     audioParts,
+    audioHash,
     questions,
+    language,
   };
 }
 
@@ -73,6 +128,14 @@ export async function rememberExtractedText(
     await invalidateDerivedBookCache(fileHash);
     clearMemoryDerivedBookCache(fileHash);
     clearMemoryAudio(fileHash);
+    clearMemoryLangBooks(fileHash);
+    clearMemoryEmbeddings(fileHash);
+    clearQaChunks(fileHash);
+    for (const language of OUTPUT_LANGUAGE_IDS) {
+      if (language !== DEFAULT_OUTPUT_LANGUAGE) {
+        clearMemoryAudio(await summaryAudioStorageHash(fileHash, language));
+      }
+    }
   }
 
   await saveExtractedText(fileHash, text, language);

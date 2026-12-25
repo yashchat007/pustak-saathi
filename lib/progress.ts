@@ -83,15 +83,17 @@ export async function loadProgress(userId: string): Promise<{ records: ProgressR
 export async function saveMissedQuestion(
   input: MissedSaveRequest,
 ): Promise<{ item: MissedQuestion; stored: boolean }> {
+  const language = input.language?.trim() || null;
   const rows = await query<MissedQuestion>(
-    `INSERT INTO missed_questions (user_id, book, question, expected_answer, user_answer, fixed)
-     VALUES ($1, $2, $3, $4, $5, false)
+    `INSERT INTO missed_questions (user_id, book, question, expected_answer, user_answer, fixed, language)
+     VALUES ($1, $2, $3, $4, $5, false, $6)
      ON CONFLICT (user_id, book, question) DO UPDATE
      SET expected_answer = EXCLUDED.expected_answer,
          user_answer = EXCLUDED.user_answer,
+         language = COALESCE(EXCLUDED.language, missed_questions.language),
          fixed = false
-     RETURNING id, user_id, book, question, expected_answer, user_answer, fixed`,
-    [input.user_id, input.book, input.question, input.expected_answer, input.user_answer],
+     RETURNING id, user_id, book, question, expected_answer, user_answer, fixed, language`,
+    [input.user_id, input.book, input.question, input.expected_answer, input.user_answer, language],
   );
   if (rows?.[0]) {
     return { item: { ...rows[0], id: Number(rows[0].id) }, stored: true };
@@ -105,6 +107,7 @@ export async function saveMissedQuestion(
   if (existing) {
     existing.expected_answer = input.expected_answer;
     existing.user_answer = input.user_answer;
+    existing.language = language ?? existing.language;
     existing.fixed = false;
     return { item: existing, stored: false };
   }
@@ -116,6 +119,7 @@ export async function saveMissedQuestion(
     expected_answer: input.expected_answer,
     user_answer: input.user_answer,
     fixed: false,
+    language,
   };
   store.nextId += 1;
   store.missed.push(item);
@@ -140,7 +144,7 @@ export async function loadMissedQuestions(
   userId: string,
 ): Promise<{ items: MissedQuestion[]; stored: boolean }> {
   const rows = await query<MissedQuestion>(
-    `SELECT id, user_id, book, question, expected_answer, user_answer, fixed
+    `SELECT id, user_id, book, question, expected_answer, user_answer, fixed, language
      FROM missed_questions
      WHERE user_id = $1
      ORDER BY created_at DESC`,
@@ -166,7 +170,7 @@ export async function markMissedFixed(
     `UPDATE missed_questions
      SET fixed = true
      WHERE id = $1 AND user_id = $2
-     RETURNING id, user_id, book, question, expected_answer, user_answer, fixed`,
+     RETURNING id, user_id, book, question, expected_answer, user_answer, fixed, language`,
     [id, userId],
   );
   if (rows) {

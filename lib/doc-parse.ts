@@ -1,6 +1,6 @@
 import type { DocStartResponse, DocStatusResponse } from "./contracts";
 import { MAX_SCANNED_PDF_BYTES, MAX_SCANNED_PDF_PAGES } from "./pdf-limits";
-import { SarvamConfigError, SarvamRequestError } from "./sarvam";
+import { SarvamConfigError, SarvamRequestError, sarvamFetch } from "./sarvam";
 
 const DOC_PARSE_URL = "https://api.sarvam.ai/doc-ai/v1/job/parse";
 const TERMINAL_OK = new Set(["completed", "partially_completed"]);
@@ -133,7 +133,7 @@ export async function startDocumentParse(options: {
   form.append("output_format", "md");
   form.append("model", "sarvam-vision-v1");
 
-  const response = await fetch(DOC_PARSE_URL, {
+  const response = await sarvamFetch(DOC_PARSE_URL, {
     method: "POST",
     headers: {
       "api-subscription-key": apiKey,
@@ -160,7 +160,7 @@ export async function startDocumentParse(options: {
 }
 
 async function fetchParseText(jobId: string, apiKey: string): Promise<string> {
-  const response = await fetch(`https://api.sarvam.ai/doc-ai/v1/job/${encodeURIComponent(jobId)}/results`, {
+  const response = await sarvamFetch(`https://api.sarvam.ai/doc-ai/v1/job/${encodeURIComponent(jobId)}/results`, {
     method: "GET",
     headers: {
       "api-subscription-key": apiKey,
@@ -187,7 +187,7 @@ async function fetchParseText(jobId: string, apiKey: string): Promise<string> {
 
 export async function checkDocumentParse(jobId: string): Promise<DocStatusResponse> {
   const apiKey = readApiKey();
-  const response = await fetch(`https://api.sarvam.ai/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`, {
+  const response = await sarvamFetch(`https://api.sarvam.ai/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`, {
     method: "GET",
     headers: {
       "api-subscription-key": apiKey,

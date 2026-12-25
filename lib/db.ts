@@ -62,6 +62,37 @@ const SCHEMA_STATEMENTS = [
     summary       TEXT NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS book_lang_cache (
+    file_hash     TEXT NOT NULL,
+    language      TEXT NOT NULL,
+    summary       TEXT,
+    summary_en    TEXT,
+    quiz_json     JSONB,
+    audio_hash    TEXT,
+    audio_parts   INTEGER NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (file_hash, language)
+  )`,
+  `CREATE TABLE IF NOT EXISTS book_chunk_embeddings (
+    file_hash     TEXT NOT NULL,
+    chunk_index   INTEGER NOT NULL,
+    embedding     JSONB NOT NULL,
+    PRIMARY KEY (file_hash, chunk_index)
+  )`,
+  `CREATE TABLE IF NOT EXISTS stored_audio_parts (
+    audio_hash    TEXT NOT NULL,
+    part          INTEGER NOT NULL,
+    mp3           BYTEA NOT NULL,
+    PRIMARY KEY (audio_hash, part)
+  )`,
+  `CREATE TABLE IF NOT EXISTS ask_explain_cache (
+    cache_key     TEXT PRIMARY KEY,
+    answer        TEXT NOT NULL,
+    quote         TEXT NOT NULL,
+    found         BOOLEAN NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `ALTER TABLE missed_questions ADD COLUMN IF NOT EXISTS language TEXT`,
 ];
 
 type Queryable = {
@@ -191,10 +222,6 @@ async function ensureSchema(): Promise<boolean> {
   })();
 
   return state.schemaReady;
-}
-
-export async function isDatabaseAvailable(): Promise<boolean> {
-  return ensureSchema();
 }
 
 export async function query<T extends QueryResultRow>(

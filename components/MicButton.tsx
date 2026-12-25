@@ -13,16 +13,42 @@ export type MicButtonHandle = {
 type MicButtonProps = {
   disabled?: boolean;
   stopSignal?: number;
+  engine?: "saaras" | "dictate";
+  language?: string;
   onTranscript: (text: string) => void;
   onError: (message: string) => void;
   onRecordingChange?: (recording: boolean) => void;
 };
 
+const MIME_CHOICES = [
+  { mimeType: "audio/webm", filename: "answer.webm" },
+  { mimeType: "audio/mp4", filename: "answer.mp4" },
+  { mimeType: "audio/ogg", filename: "answer.ogg" },
+  { mimeType: "audio/aac", filename: "answer.mp4" },
+];
+
 function pickMimeType(): { mimeType: string; filename: string } {
-  if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm")) {
-    return { mimeType: "audio/webm", filename: "answer.webm" };
+  if (typeof MediaRecorder !== "undefined") {
+    const supported = MIME_CHOICES.find((choice) => MediaRecorder.isTypeSupported(choice.mimeType));
+    if (supported) {
+      return supported;
+    }
   }
   return { mimeType: "audio/mp4", filename: "answer.mp4" };
+}
+
+function filenameForBlob(type: string, fallback: string): string {
+  const mime = type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) {
+    return "answer.mp4";
+  }
+  if (mime.includes("ogg") || mime.includes("opus")) {
+    return "answer.ogg";
+  }
+  if (mime.includes("webm")) {
+    return "answer.webm";
+  }
+  return fallback;
 }
 
 async function readError(response: Response): Promise<string> {
@@ -35,7 +61,7 @@ async function readError(response: Response): Promise<string> {
 }
 
 export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function MicButton(
-  { disabled, stopSignal = 0, onTranscript, onError, onRecordingChange },
+  { disabled, stopSignal = 0, engine = "saaras", language = "hi", onTranscript, onError, onRecordingChange },
   ref,
 ) {
   const [recording, setRecording] = useState(false);
@@ -56,10 +82,14 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
   const onTranscriptRef = useRef(onTranscript);
   const onErrorRef = useRef(onError);
   const onRecordingChangeRef = useRef(onRecordingChange);
+  const engineRef = useRef(engine);
+  const languageRef = useRef(language);
 
   onTranscriptRef.current = onTranscript;
   onErrorRef.current = onError;
   onRecordingChangeRef.current = onRecordingChange;
+  engineRef.current = engine;
+  languageRef.current = language;
 
   function setRecordingState(next: boolean) {
     recordingRef.current = next;
@@ -150,9 +180,11 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
 
       try {
         const picked = pickMimeType();
-        const filename = blob.type.includes("mp4") ? "answer.mp4" : picked.filename;
+        const filename = filenameForBlob(blob.type, picked.filename);
         const form = new FormData();
         form.append("file", blob, filename);
+        form.append("engine", engineRef.current);
+        form.append("language", languageRef.current);
         const response = await fetch("/api/transcribe", { method: "POST", body: form });
         if (!response.ok) {
           throw new Error(await readError(response));
@@ -242,7 +274,13 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
 
   return (
     <div className="mic-control">
-      <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => void onClick()}>
+      <button
+        className="button secondary"
+        type="button"
+        disabled={disabled || busy}
+        aria-label={busy ? "Transcribing recording" : recording ? "Stop recording" : "Start recording"}
+        onClick={() => void onClick()}
+      >
         {busy ? "लिखाई हो रही है। Transcribing..." : recording ? "Stop" : "Mic"}
       </button>
       {recording ? (

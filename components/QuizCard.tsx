@@ -8,18 +8,19 @@ type QuizCardProps = {
   questions: QuizQuestion[];
   book: string;
   userId: string;
+  language?: string;
   onProgressWarning: (message: string) => void;
   onReviewChange?: () => void;
 };
 
 function verdictLabel(verdict: GradeVerdict): string {
   if (verdict === "correct") {
-    return "सही";
+    return "सही / Correct";
   }
   if (verdict === "partly") {
-    return "आंशिक रूप से सही";
+    return "आंशिक रूप से सही / Partly correct";
   }
-  return "गलत";
+  return "गलत / Wrong";
 }
 
 function verdictClass(verdict: GradeVerdict): string {
@@ -51,7 +52,14 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function QuizCard({ questions, book, userId, onProgressWarning, onReviewChange }: QuizCardProps) {
+export function QuizCard({
+  questions,
+  book,
+  userId,
+  language = "hi",
+  onProgressWarning,
+  onReviewChange,
+}: QuizCardProps) {
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
   const [verdict, setVerdict] = useState<GradeVerdict | null>(null);
@@ -106,6 +114,7 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
           question: question.question,
           expected_answer: question.expected_answer,
           user_answer: userAnswer,
+          language,
         }),
       });
       const data = (await response.json()) as { stored?: boolean };
@@ -220,6 +229,8 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
         />
         <MicButton
           ref={micRef}
+          engine="dictate"
+          language={language}
           disabled={busy || Boolean(verdict)}
           stopSignal={micStop}
           onRecordingChange={setMicRecording}
@@ -235,12 +246,12 @@ export function QuizCard({ questions, book, userId, onProgressWarning, onReviewC
       {error ? <p className="status error">{error}</p> : null}
       {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
       {verdict === "wrong" || verdict === "partly" ? (
-        <p className="quiz-question">सही उत्तर: {current?.expected_answer}</p>
+        <p className="quiz-question">सही उत्तर / Correct answer: {current?.expected_answer}</p>
       ) : null}
       <div className="actions">
         {verdict ? (
           <button className="button" type="button" onClick={onNext}>
-            Next
+            {index >= questions.length - 1 ? "Finish" : "Next"}
           </button>
         ) : (
           <button

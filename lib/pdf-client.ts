@@ -1,15 +1,28 @@
 "use client";
 
 import {
+  EMPTY_PDF_TEXT,
+  MAX_PDF_BYTES,
   MAX_SCANNED_PDF_BYTES,
   MAX_SCANNED_PDF_PAGES,
+  PDF_TOO_BIG,
   SCANNED_PDF_TOO_BIG,
+  pdfFitsSizeLimit,
   scannedPdfFitsLimits,
 } from "./pdf-limits";
 import { joinPdfPageItems, joinPdfPages, pdfReadErrorMessage } from "./pdf-text";
 import { isTextUsable } from "./text-utils";
 
-export { MAX_SCANNED_PDF_BYTES, MAX_SCANNED_PDF_PAGES, SCANNED_PDF_TOO_BIG, scannedPdfFitsLimits };
+export {
+  EMPTY_PDF_TEXT,
+  MAX_PDF_BYTES,
+  MAX_SCANNED_PDF_BYTES,
+  MAX_SCANNED_PDF_PAGES,
+  PDF_TOO_BIG,
+  SCANNED_PDF_TOO_BIG,
+  pdfFitsSizeLimit,
+  scannedPdfFitsLimits,
+};
 export { PDF_READ_ERROR, pdfReadErrorMessage } from "./pdf-text";
 
 export type PdfExtractResult = {
@@ -40,8 +53,8 @@ export async function extractPdfText(
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 
   const hashed = existing ?? (await hashPdfFile(file));
+  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(hashed.buffer) });
   try {
-    const loadingTask = pdfjs.getDocument({ data: new Uint8Array(hashed.buffer) });
     const pdf = await loadingTask.promise;
 
     const pages: Array<{ pageNumber: number; text: string }> = [];
@@ -63,5 +76,7 @@ export async function extractPdfText(
     };
   } catch (error) {
     throw new Error(pdfReadErrorMessage(error));
+  } finally {
+    await loadingTask.destroy();
   }
 }

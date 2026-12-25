@@ -27,7 +27,7 @@ body {
   background:
     radial-gradient(circle at top left, rgba(140, 59, 42, 0.06), transparent 28%),
     linear-gradient(180deg, #f7f2ea 0%, var(--paper) 100%);
-  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  font-family: var(--font-body), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Devanagari", "Segoe UI", sans-serif;
   line-height: 1.5;
 }
 
@@ -129,7 +129,7 @@ button {
   flex-direction: column;
   gap: 6px;
   color: var(--ink-soft);
-  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  font-family: var(--font-body), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Devanagari", "Segoe UI", sans-serif;
 }
 
 .language-choice span {
@@ -137,7 +137,7 @@ button {
 }
 
 .language-choice select {
-  width: min(220px, 100%);
+  width: min(280px, 100%);
   padding: 8px 10px;
   border: 1px solid var(--rule);
   border-radius: 10px;
@@ -182,7 +182,7 @@ button {
 }
 
 .summary {
-  font-family: var(--font-hindi), var(--font-devanagari), var(--font-body), sans-serif;
+  font-family: var(--font-hindi), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), var(--font-body), sans-serif;
   font-size: 1.15rem;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -193,7 +193,7 @@ button {
   border-radius: 10px;
   background: var(--paper-deep);
   color: var(--ink);
-  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  font-family: var(--font-body), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Devanagari", "Segoe UI", sans-serif;
 }
 
 .status.error {
@@ -222,7 +222,7 @@ button {
 }
 
 .quiz-question {
-  font-family: var(--font-hindi), var(--font-devanagari), var(--font-body), sans-serif;
+  font-family: var(--font-hindi), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), var(--font-body), sans-serif;
   font-size: 1.15rem;
   line-height: 1.7;
 }
@@ -230,7 +230,7 @@ button {
 .quiz-label {
   color: var(--ink-soft);
   font-size: 0.95rem;
-  font-family: var(--font-body), var(--font-devanagari), "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  font-family: var(--font-body), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Devanagari", "Segoe UI", sans-serif;
 }
 
 .quiz-input {
@@ -279,7 +279,7 @@ button {
 }
 
 .quote {
-  font-family: var(--font-hindi), var(--font-devanagari), var(--font-body), sans-serif;
+  font-family: var(--font-hindi), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), var(--font-body), sans-serif;
   color: var(--ink-soft);
   border-left: 3px solid var(--rule);
   padding-left: 12px;

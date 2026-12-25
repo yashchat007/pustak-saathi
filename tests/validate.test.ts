@@ -88,6 +88,14 @@ describe("validateGradeRequest", () => {
       true,
     );
     assert.equal(validateGradeRequest({ question: "Who?" }).ok, false);
+    assert.equal(
+      validateGradeRequest({
+        question: "Who?",
+        expected: "Ram",
+        answer: "a".repeat(2_001),
+      }).ok,
+      false,
+    );
   });
 });
 

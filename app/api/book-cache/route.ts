@@ -1,7 +1,8 @@
 import type { BookCacheResponse } from "@/lib/contracts";
 import { lookupBookCache, rememberExtractedText } from "@/lib/book-cache";
-import { jsonError, readJsonBody } from "@/lib/http";
+import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { requireSameAppRequest } from "@/lib/rate-limit";
+import { MAX_BOOK_CHARS } from "@/lib/text-utils";
 import { isFileHash } from "@/lib/validate";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -9,12 +10,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const hash = new URL(request.url).searchParams.get("hash");
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
+  }
+
+  const params = new URL(request.url).searchParams;
+  const hash = params.get("hash");
   if (!hash || !isFileHash(hash)) {
     return jsonError("hash must be a 12-character hex string.", 400);
   }
 
-  const body: BookCacheResponse = await lookupBookCache(hash);
+  const body: BookCacheResponse = await lookupBookCache(hash, params.get("lang"));
   return Response.json(body);
 }
 
@@ -24,7 +31,11 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(sameApp.error, sameApp.status);
   }
 
-  const body = await readJsonBody(request);
+  const parsedBody = await readJsonBodyOrResponse(request);
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+  const body = parsedBody.value;
   if (!isRecord(body)) {
     return jsonError("Request body must be a JSON object.", 400);
   }
@@ -34,6 +45,9 @@ export async function POST(request: Request): Promise<Response> {
   const language = languageRaw === "en-IN" || languageRaw === "hi-IN" ? languageRaw : null;
   if (!isFileHash(hash) || !extractedText) {
     return jsonError("hash and extractedText are required.", 400);
+  }
+  if (extractedText.length > MAX_BOOK_CHARS) {
+    return jsonError("This book is too long for the current limit.", 400);
   }
 
   await rememberExtractedText(hash, extractedText, language);

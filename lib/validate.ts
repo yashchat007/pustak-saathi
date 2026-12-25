@@ -8,7 +8,14 @@ import {
   type TranslateRequest,
   type TtsRequest,
 } from "./contracts";
+import { isOutputLanguageId } from "./languages";
 import { MAX_SUMMARIZE_CHARS, MAX_TTS_CHARS } from "./text-utils";
+
+export const MAX_GRADE_FIELD_CHARS = 2_000;
+export const MAX_USER_ID_CHARS = 80;
+export const MAX_BOOK_NAME_CHARS = 200;
+export const MAX_MISSED_QUESTION_CHARS = 500;
+export const MAX_MISSED_ANSWER_CHARS = 2_000;
 
 export type ValidationOk<T> = { ok: true; value: T };
 export type ValidationErr = { ok: false; error: string };
@@ -72,7 +79,15 @@ export function validateSummarizeRequest(body: unknown): ValidationResult<Summar
     final = body.final;
   }
 
-  return { ok: true, value: { text, mode, fileHash, title, final } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { text, mode, fileHash, title, final, language } };
 }
 
 export function validateTtsRequest(body: unknown): ValidationResult<TtsRequest> {
@@ -113,7 +128,15 @@ export function validateTtsRequest(body: unknown): ValidationResult<TtsRequest> 
     purpose = body.purpose;
   }
 
-  return { ok: true, value: { text, fileHash, title, purpose } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { text, fileHash, title, purpose, language } };
 }
 
 export function validateAudioQuery(hash: string | null, part: string | null): ValidationResult<{
@@ -144,6 +167,9 @@ export function validateQuizRequest(body: unknown): ValidationResult<QuizRequest
   if (!summary) {
     return { ok: false, error: "summary is required." };
   }
+  if (summary.length > 4_000) {
+    return { ok: false, error: "The summary is too long to quiz." };
+  }
   const fileHash = readString(body.fileHash);
   if (!fileHash || !isFileHash(fileHash)) {
     return { ok: false, error: "fileHash must be a 12-character hex string." };
@@ -158,7 +184,15 @@ export function validateQuizRequest(body: unknown): ValidationResult<QuizRequest
     title = rawTitle.slice(0, 200);
   }
 
-  return { ok: true, value: { summary, fileHash, title } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { summary, fileHash, title, language } };
 }
 
 export function validateGradeRequest(body: unknown): ValidationResult<GradeRequest> {
@@ -170,6 +204,13 @@ export function validateGradeRequest(body: unknown): ValidationResult<GradeReque
   const answer = readString(body.answer)?.trim() ?? "";
   if (!question || !expected || !answer) {
     return { ok: false, error: "question, expected, and answer are required." };
+  }
+  if (
+    question.length > MAX_GRADE_FIELD_CHARS ||
+    expected.length > MAX_GRADE_FIELD_CHARS ||
+    answer.length > MAX_GRADE_FIELD_CHARS
+  ) {
+    return { ok: false, error: "The question or answer is too long." };
   }
   return {
     ok: true,
@@ -198,7 +239,15 @@ export function validateTranslateRequest(body: unknown): ValidationResult<Transl
     fileHash = rawHash;
   }
 
-  return { ok: true, value: { text, fileHash } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { text, fileHash, language } };
 }
 
 export function isDocJobId(value: string): boolean {
@@ -213,6 +262,12 @@ export function validateProgressSaveRequest(body: unknown): ValidationResult<Pro
   const book = readString(body.book)?.trim() ?? "";
   if (!userId || !book) {
     return { ok: false, error: "user_id and book are required." };
+  }
+  if (userId.length > MAX_USER_ID_CHARS) {
+    return { ok: false, error: "user_id is too long." };
+  }
+  if (book.length > MAX_BOOK_NAME_CHARS) {
+    return { ok: false, error: "book is too long." };
   }
   if (typeof body.score !== "number" || typeof body.total !== "number") {
     return { ok: false, error: "score and total must be numbers." };

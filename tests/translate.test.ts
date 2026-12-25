@@ -116,8 +116,8 @@ describe("translateSummaryToEnglish", () => {
     globalThis.fetch = (async (_input, init) => {
       const body = JSON.parse(String(init?.body ?? "{}")) as { input?: string; model?: string };
       inputs.push(body.input ?? "");
-      assert.equal(body.model, "mayura:v1");
-      assert.ok((body.input ?? "").length <= 1_000);
+      assert.equal(body.model, "sarvam-translate:v1");
+      assert.ok((body.input ?? "").length <= 2_000);
       return new Response(JSON.stringify({ translated_text: `EN:${body.input?.slice(0, 12)}` }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -167,6 +167,36 @@ describe("translateSummaryToEnglish", () => {
     assert.equal(result.cached, false);
     const cached = await getCachedBook("bbbbbb123456");
     assert.equal(cached?.summary_en, "The boy went to the fair.");
+  });
+
+  it("falls back to Mayura when Sarvam Translate fails", async () => {
+    const models: string[] = [];
+    globalThis.fetch = (async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { model?: string };
+      models.push(body.model ?? "");
+      if (body.model === "sarvam-translate:v1") {
+        return new Response(JSON.stringify({ error: { message: "nope" } }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ translated_text: "Hamid went to the fair." }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const result = await translateSummaryToEnglish({ text: "हामिद मेले गया।" });
+    assert.deepEqual(models, ["sarvam-translate:v1", "mayura:v1"]);
+    assert.equal(result.translated_text, "Hamid went to the fair.");
+  });
+
+  it("does not call Mayura after a credit or auth failure", async () => {
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({ error: { message: "credits" } }), { status: 402 });
+    }) as typeof fetch;
+
+    await assert.rejects(() => translateSummaryToEnglish({ text: "हामिद मेले गया।" }));
+    assert.equal(fetchCalls, 1);
   });
 });
 

@@ -3,9 +3,10 @@ export const TTS_CHUNK_CHARS = 2_500;
 export const MAX_SUMMARIZE_CHARS = 24_000;
 export const MAX_TTS_CHARS = 4_000;
 export const MAX_BOOK_CHARS = 200_000;
-export const MIN_USEFUL_TEXT_CHARS = 20;
+export const LONG_BOOK_ASK_CHARS = 60_000;
 export const MIN_SCAN_TEXT_LETTERS = 20;
 export const MAYURA_MAX_CHARS = 1_000;
+export const SARVAM_TRANSLATE_MAX_CHARS = 2_000;
 
 const SENTENCE_END = /(?<=[.!?।॥])\s+/;
 
@@ -117,6 +118,10 @@ export function canReuseExtractedText(
 
 export function splitForMayura(text: string): string[] {
   return chunkText(text, MAYURA_MAX_CHARS);
+}
+
+export function splitForSarvamTranslate(text: string): string[] {
+  return chunkText(text, SARVAM_TRANSLATE_MAX_CHARS);
 }
 
 function stripJsonFences(raw: string): string {

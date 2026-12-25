@@ -105,7 +105,8 @@ describe("partial summary cache", () => {
       final: false,
     });
     assert.equal(result.cached, false);
-    assert.match(system, /150 words/);
+    assert.match(system, /180 words/);
+    assert.match(system, /turning point/);
     const cached = await readCachedSummary({
       text,
       fileHash: "bbbbbb123456",
