@@ -44,8 +44,8 @@ describe("on-demand audio and English", () => {
     const home = await readFile(new URL("../components/HomeApp.tsx", import.meta.url), "utf8");
     const ask = await readFile(new URL("../components/AskPanel.tsx", import.meta.url), "utf8");
 
-    assert.match(home, />\s*Listen\s*</);
-    assert.match(home, /Press Listen to hear the summary/);
+    assert.match(home, /\{copy\.listen\}/);
+    assert.match(home, /copy\.pressListenHint/);
     assert.match(home, /skipAudio: true/);
     assert.match(home, /const skipAudio = options\?\.skipAudio !== false/);
     assert.doesNotMatch(home, /audio and quiz/);
@@ -54,7 +54,7 @@ describe("on-demand audio and English", () => {
     assert.match(home, /onShowEnglish[\s\S]*requestIsCurrent\(gen\)/);
     assert.match(home, /onListen[\s\S]*requestGen\.current/);
 
-    assert.match(ask, /Play answer/);
+    assert.match(ask, /copy\.playAnswer/);
     assert.match(ask, /purpose: "answer"/);
     assert.equal(ask.includes("/api/tts"), true);
     assert.equal((ask.match(/\/api\/tts/g) ?? []).length, 1);

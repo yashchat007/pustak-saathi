@@ -114,7 +114,7 @@ describe("audit UI copy", () => {
     assert.match(home, /Scanned PDF language/);
     assert.ok(home.indexOf("Scanned PDF language") < home.indexOf("<UploadBox"));
     assert.match(home, /setProgressWarning\(""\)/);
-    assert.match(mic, /Transcribing/);
+    assert.match(mic, /copy\.transcribing/);
     assert.doesNotMatch(mic, /Listening\.\.\./);
     assert.match(quiz, /correctAnswer/);
     assert.match(quiz, /Correct answer/);

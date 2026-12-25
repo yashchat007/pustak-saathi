@@ -297,7 +297,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
         aria-label={busy ? "Transcribing recording" : recording ? "Stop recording" : "Start recording"}
         onClick={() => void onClick()}
       >
-        {busy ? `${copy.transcribing} Transcribing...` : recording ? "Stop" : "Mic"}
+        {busy ? copy.transcribing : recording ? copy.stop : copy.mic}
       </button>
       {recording ? (
         <div className="mic-level" aria-hidden="true">

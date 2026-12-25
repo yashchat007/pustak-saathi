@@ -14,7 +14,8 @@ import {
   languageUsesDevanagari,
   outputLanguage,
   parseOutputLanguage,
-  summaryHasUnexpectedDevanagari,
+  summaryHasLeftoverEnglish,
+  summaryNeedsRewrite,
 } from "./languages";
 import {
   getMemoryChunkSummary,
@@ -41,6 +42,7 @@ function scriptGuidance(language: string): string {
     "Transliterate or briefly explain money units, personal names, and culture terms in the target script.",
     `For example, the Hindi coin दो आने (two annas) must appear as ${annaExample(id)}, never as a look-alike word such as nails, and never with leftover Devanagari letters.`,
     "Keep the meaning of key objects and amounts. Do not copy Hindi spellings into another script.",
+    "Do not leave English words in the summary. Translate or transliterate every English word into the target language and script.",
   ].join(" ");
 }
 
@@ -75,15 +77,27 @@ async function writeSummary(system: string, user: string, maxTokens: number, lan
     errorMessage: "Could not write the summary.",
   });
   const id = parseOutputLanguage(language);
-  if (!summaryHasUnexpectedDevanagari(summary, id)) {
+  if (!summaryNeedsRewrite(summary, id)) {
     return summary;
   }
-  return createHindiChatCompletion({
-    system: `${system} The previous draft mixed Devanagari characters. Rewrite the entire summary in ${outputLanguage(id).nativeName} script only, with no Devanagari letters.`,
+  const rewritten = await createHindiChatCompletion({
+    system: `${system} The previous draft mixed the wrong script or left English words. Rewrite the entire summary in ${outputLanguage(id).nativeName} script only, with no Devanagari letters and no English words.`,
     user,
     maxTokens,
     errorMessage: "Could not write the summary.",
   });
+  if (summaryNeedsRewrite(rewritten, id)) {
+    throw new Error("Could not write the summary.");
+  }
+  return rewritten;
+}
+
+function usableCachedSummary(summary: string | null | undefined): string | null {
+  const text = summary?.trim() ?? "";
+  if (!text || summaryHasLeftoverEnglish(text)) {
+    return null;
+  }
+  return text;
 }
 
 export async function chunkSummaryKey(text: string, languageRaw?: string): Promise<string> {
@@ -99,28 +113,27 @@ export async function readCachedSummary(request: SummarizeRequest): Promise<Summ
 
   if (request.final && request.fileHash) {
     if (language === DEFAULT_OUTPUT_LANGUAGE) {
-      const cached = await getCachedBook(request.fileHash);
-      if (cached?.summary_hi) {
-        return { summary: cached.summary_hi, cached: true };
-      }
-      const memorySummary = getMemorySummary(request.fileHash);
-      if (memorySummary) {
-        return { summary: memorySummary, cached: true };
+      const cached = usableCachedSummary(
+        (await getCachedBook(request.fileHash))?.summary_hi || getMemorySummary(request.fileHash),
+      );
+      if (cached) {
+        return { summary: cached, cached: true };
       }
     } else {
-      const cached = await getCachedLangBook(request.fileHash, language);
-      if (cached?.summary?.trim()) {
-        return { summary: cached.summary.trim(), cached: true };
-      }
-      const memorySummary = getMemoryLangSummary(request.fileHash, language);
-      if (memorySummary) {
-        return { summary: memorySummary, cached: true };
+      const cached = usableCachedSummary(
+        (await getCachedLangBook(request.fileHash, language))?.summary ||
+          getMemoryLangSummary(request.fileHash, language),
+      );
+      if (cached) {
+        return { summary: cached, cached: true };
       }
     }
   }
 
   const chunkHash = await chunkSummaryKey(request.text, language);
-  const cachedChunk = (await getCachedChunkSummary(chunkHash)) || getMemoryChunkSummary(chunkHash);
+  const cachedChunk = usableCachedSummary(
+    (await getCachedChunkSummary(chunkHash)) || getMemoryChunkSummary(chunkHash),
+  );
   if (cachedChunk) {
     return { summary: cachedChunk, cached: true };
   }

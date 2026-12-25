@@ -26,7 +26,7 @@ export type OutputLanguage = {
   script: RegExp;
 };
 
-export const DEVANAGARI_SCRIPT = /[\u0900-\u097F]/;
+export const DEVANAGARI_SCRIPT = /[\u0900-\u0963\u0966-\u097F]/;
 
 export const DOC_LANGUAGE_CODES = [
   "en-IN",
@@ -218,6 +218,16 @@ export function hasDevanagari(text: string): boolean {
 
 export function summaryHasUnexpectedDevanagari(text: string, language: OutputLanguageId): boolean {
   return !languageUsesDevanagari(language) && hasDevanagari(text);
+}
+
+const LATIN_WORD = /[A-Za-z]{3,}/;
+
+export function summaryHasLeftoverEnglish(text: string): boolean {
+  return LATIN_WORD.test(text);
+}
+
+export function summaryNeedsRewrite(text: string, language: OutputLanguageId): boolean {
+  return summaryHasUnexpectedDevanagari(text, language) || summaryHasLeftoverEnglish(text);
 }
 
 export function isDocLanguageCode(value: unknown): value is DocLanguageCode {

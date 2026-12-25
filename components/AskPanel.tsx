@@ -205,16 +205,16 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           disabled={busy || preparing || !question.trim()}
           onClick={() => void ask("short")}
         >
-          {busy && busyMode === "short" ? "Asking..." : "Ask"}
+          {busy && busyMode === "short" ? copy.asking : copy.ask}
         </button>
         {answer ? (
           <button className="button secondary" type="button" disabled={busy} onClick={() => void ask("explain")}>
-            {busy && busyMode === "explain" ? "Explaining..." : "Explain this"}
+            {busy && busyMode === "explain" ? copy.explaining : copy.explainThis}
           </button>
         ) : null}
         {answer ? (
           <button className="button secondary" type="button" disabled={busy} onClick={() => void playAnswer()}>
-            Play answer
+            {copy.playAnswer}
           </button>
         ) : null}
       </div>

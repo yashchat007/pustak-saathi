@@ -79,7 +79,7 @@ describe("quiz UI pipeline", () => {
     assert.match(home, /clientFetch/);
     assert.match(home, /language=\$\{encodeURIComponent\(bookLanguage\)\}/);
     assert.doesNotMatch(home, /pdfChosen/);
-    const summaryAt = home.indexOf("{summaryHeading(outputLanguageId)}");
+    const summaryAt = home.indexOf("{copy.summaryHeading}");
     const audioAt = home.indexOf("<AudioPlayer");
     const quizAt = home.indexOf("<QuizCard");
     assert.ok(summaryAt > 0 && audioAt > summaryAt && quizAt > audioAt);

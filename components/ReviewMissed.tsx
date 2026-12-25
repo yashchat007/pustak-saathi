@@ -215,7 +215,7 @@ export function ReviewMissed({
 
   return (
     <div className="stack">
-      <h2>Review Missed Questions</h2>
+      <h2>{uiCopy(language).reviewMissed}</h2>
       {loading ? <p className="status">Loading missed questions...</p> : null}
       {error ? <p className="status error">{error}</p> : null}
       {!loading && items.length === 0 ? <p className="meta">No missed questions to review.</p> : null}
@@ -276,7 +276,7 @@ export function ReviewMissed({
               }
               onClick={() => void onCheck(item)}
             >
-              Check
+              {uiCopy(missedLanguage(item)).check}
             </button>
           </div>
         );
