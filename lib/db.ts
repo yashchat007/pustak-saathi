@@ -62,6 +62,23 @@ const SCHEMA_STATEMENTS = [
     summary       TEXT NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  `CREATE TABLE IF NOT EXISTS book_lang_cache (
+    file_hash     TEXT NOT NULL,
+    language      TEXT NOT NULL,
+    summary       TEXT,
+    summary_en    TEXT,
+    quiz_json     JSONB,
+    audio_hash    TEXT,
+    audio_parts   INTEGER NOT NULL DEFAULT 0,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (file_hash, language)
+  )`,
+  `CREATE TABLE IF NOT EXISTS book_chunk_embeddings (
+    file_hash     TEXT NOT NULL,
+    chunk_index   INTEGER NOT NULL,
+    embedding     JSONB NOT NULL,
+    PRIMARY KEY (file_hash, chunk_index)
+  )`,
 ];
 
 type Queryable = {

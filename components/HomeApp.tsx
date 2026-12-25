@@ -35,6 +35,16 @@ import {
   normalizePageMarkers,
   planSummaryChunks,
 } from "@/lib/text-utils";
+import {
+  DEFAULT_OUTPUT_LANGUAGE,
+  OUTPUT_LANGUAGE_IDS,
+  OUTPUT_LANGUAGES,
+  outputLanguage,
+  parseOutputLanguage,
+  summaryButtonLabel,
+  summaryHeading,
+  type OutputLanguageId,
+} from "@/lib/languages";
 import { getAnonymousUserId } from "@/lib/user-id";
 
 type Status = {
@@ -57,6 +67,7 @@ async function summarizeChunk(options: {
   title: string;
   mode: "chunk" | "combine";
   final: boolean;
+  language: OutputLanguageId;
 }): Promise<string> {
   const response = await fetch("/api/summarize", {
     method: "POST",
@@ -90,7 +101,10 @@ export function HomeApp() {
   const [translateStatus, setTranslateStatus] = useState<Status>({ kind: "idle", message: "" });
   const [reviewTick, setReviewTick] = useState(0);
   const [bookLanguage, setBookLanguage] = useState<"hi-IN" | "en-IN">("hi-IN");
+  const [pdfChosen, setPdfChosen] = useState(false);
+  const [outputLanguageId, setOutputLanguageId] = useState<OutputLanguageId>(DEFAULT_OUTPUT_LANGUAGE);
   const busy = status.kind === "working" || translateStatus.kind === "working";
+  const chosenLanguage = outputLanguage(outputLanguageId);
 
   const bumpReview = useCallback(() => {
     setReviewTick((value) => value + 1);
@@ -127,6 +141,7 @@ export function HomeApp() {
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setProgressWarning("");
+    setPdfChosen(false);
   }
 
   async function saveExtractedText(hash: string, text: string, language?: "hi-IN" | "en-IN") {
@@ -141,9 +156,14 @@ export function HomeApp() {
     }
   }
 
-  async function loadCachedBook(hash: string): Promise<BookCacheResponse | null> {
+  async function loadCachedBook(
+    hash: string,
+    language: OutputLanguageId = outputLanguageId,
+  ): Promise<BookCacheResponse | null> {
     try {
-      const cacheResponse = await fetch(`/api/book-cache?hash=${encodeURIComponent(hash)}`);
+      const cacheResponse = await fetch(
+        `/api/book-cache?hash=${encodeURIComponent(hash)}&lang=${encodeURIComponent(language)}`,
+      );
       if (!cacheResponse.ok) {
         return null;
       }
@@ -153,7 +173,7 @@ export function HomeApp() {
     }
   }
 
-  function applyCachedBook(cached: BookCacheResponse, hash: string) {
+  function applyCachedBook(cached: BookCacheResponse) {
     if (cached.extractedText) {
       setBookText(cached.extractedText);
       setTextLength(cached.extractedText.length);
@@ -167,13 +187,18 @@ export function HomeApp() {
     if (cached.questions) {
       setQuestions(cached.questions);
     }
-    if (cached.audioParts > 0) {
-      setAudio({ hash, parts: cached.audioParts, cached: true });
+    if (cached.audioParts > 0 && cached.audioHash) {
+      setAudio({ hash: cached.audioHash, parts: cached.audioParts, cached: true });
     }
   }
 
-  async function continueCachedBook(cached: BookCacheResponse, hash: string, title: string) {
-    applyCachedBook(cached, hash);
+  async function continueCachedBook(
+    cached: BookCacheResponse,
+    hash: string,
+    title: string,
+    language: OutputLanguageId = outputLanguageId,
+  ) {
+    applyCachedBook(cached);
     if (!cached.summary) {
       return;
     }
@@ -181,10 +206,14 @@ export function HomeApp() {
       setStatus({ kind: "ok", message: "Saved summary, audio, and quiz are ready." });
       return;
     }
-    setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
+    setStatus({
+      kind: "working",
+      message: `Making the ${outputLanguage(language).englishName} audio and quiz...`,
+    });
     await finishSummary(cached.summary, hash, title, {
       skipQuiz: Boolean(cached.questions),
       skipAudio: cached.audioParts > 0,
+      language,
     });
   }
 
@@ -228,6 +257,7 @@ export function HomeApp() {
 
   async function onFile(file: File) {
     resetBookState();
+    setPdfChosen(true);
     setFileName(file.name);
     setStatus({ kind: "working", message: "Reading the PDF in your browser..." });
 
@@ -242,7 +272,6 @@ export function HomeApp() {
           cached.extractedText
             ? { ...cached, extractedText: normalizePageMarkers(cached.extractedText) }
             : cached,
-          hashed.fileHash,
         );
         if (!cached.extractedText) {
           const extracted = await extractPdfText(file, hashed);
@@ -333,7 +362,12 @@ export function HomeApp() {
     }
   }
 
-  async function runSummary(text: string, hash: string, title: string) {
+  async function runSummary(
+    text: string,
+    hash: string,
+    title: string,
+    language: OutputLanguageId = outputLanguageId,
+  ) {
     setSummary("");
     setEnglishSummary("");
     setShowEnglish(false);
@@ -344,9 +378,8 @@ export function HomeApp() {
     setStatus({ kind: "working", message: "Checking for a saved summary..." });
 
     try {
-      const cacheResponse = await fetch(`/api/book-cache?hash=${encodeURIComponent(hash)}`);
-      if (cacheResponse.ok) {
-        const cached = (await cacheResponse.json()) as BookCacheResponse;
+      const cached = await loadCachedBook(hash, language);
+      if (cached) {
         if (cached.summary) {
           setSummary(cached.summary);
           if (cached.summaryEn) {
@@ -355,8 +388,8 @@ export function HomeApp() {
           if (cached.questions) {
             setQuestions(cached.questions);
           }
-          if (cached.audioParts > 0) {
-            setAudio({ hash, parts: cached.audioParts, cached: true });
+          if (cached.audioParts > 0 && cached.audioHash) {
+            setAudio({ hash: cached.audioHash, parts: cached.audioParts, cached: true });
           }
 
           if (cached.questions && cached.audioParts > 0) {
@@ -364,16 +397,20 @@ export function HomeApp() {
             return;
           }
 
-          setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
+          setStatus({
+            kind: "working",
+            message: `Making the ${outputLanguage(language).englishName} audio and quiz...`,
+          });
           await finishSummary(cached.summary, hash, title, {
             skipQuiz: Boolean(cached.questions),
             skipAudio: cached.audioParts > 0,
+            language,
           });
           return;
         }
       }
 
-      setStatus({ kind: "working", message: "Writing the Hindi summary..." });
+      setStatus({ kind: "working", message: `Writing the ${outputLanguage(language).englishName} summary...` });
       const plan = planSummaryChunks(text);
       if (plan.longChapter) {
         setChapterNote("This chapter is long, so it was summarized in parts.");
@@ -386,8 +423,8 @@ export function HomeApp() {
         setStatus({
           kind: "working",
           message: isOnlyChunk
-            ? "Writing the Hindi summary..."
-            : `Writing the Hindi summary, part ${index + 1} of ${chunks.length}...`,
+            ? `Writing the ${outputLanguage(language).englishName} summary...`
+            : `Writing the ${outputLanguage(language).englishName} summary, part ${index + 1} of ${chunks.length}...`,
         });
         const partial = await summarizeChunk({
           text: chunk,
@@ -395,13 +432,14 @@ export function HomeApp() {
           title,
           mode: "chunk",
           final: isOnlyChunk,
+          language,
         });
         partials.push(partial);
       }
 
       let finalSummary = partials[0] ?? "";
       if (partials.length > 1) {
-        setStatus({ kind: "working", message: "Combining the Hindi summary..." });
+        setStatus({ kind: "working", message: `Combining the ${outputLanguage(language).englishName} summary...` });
         let level = partials;
         while (level.length > 1) {
           const joined = joinSummaries(level);
@@ -412,6 +450,7 @@ export function HomeApp() {
               title,
               mode: "combine",
               final: true,
+              language,
             });
             break;
           }
@@ -429,6 +468,7 @@ export function HomeApp() {
                 title,
                 mode: "combine",
                 final: false,
+                language,
               }),
             );
           }
@@ -443,8 +483,11 @@ export function HomeApp() {
       }
 
       setSummary(finalSummary);
-      setStatus({ kind: "working", message: "Making the Hindi audio and quiz..." });
-      await finishSummary(finalSummary, hash, title);
+      setStatus({
+        kind: "working",
+        message: `Making the ${outputLanguage(language).englishName} audio and quiz...`,
+      });
+      await finishSummary(finalSummary, hash, title, { language });
     } catch (error) {
       const message = error instanceof Error ? error.message : "सारांश नहीं लिखा जा सका। Could not write the summary.";
       setStatus({ kind: "error", message });
@@ -471,7 +514,7 @@ export function HomeApp() {
       const response = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: summary, fileHash }),
+        body: JSON.stringify({ text: summary, fileHash, language: outputLanguageId }),
       });
       if (!response.ok) {
         throw new Error(await readError(response));
@@ -491,7 +534,27 @@ export function HomeApp() {
     if (!bookText || !fileHash || !fileName) {
       return;
     }
-    await runSummary(bookText, fileHash, fileName);
+    await runSummary(bookText, fileHash, fileName, outputLanguageId);
+  }
+
+  async function onOutputLanguage(next: OutputLanguageId) {
+    setOutputLanguageId(next);
+    setSummary("");
+    setEnglishSummary("");
+    setShowEnglish(false);
+    setTranslateStatus({ kind: "idle", message: "" });
+    setAudio(null);
+    setQuestions(null);
+    setChapterNote("");
+    if (!fileHash || !bookText || !fileName) {
+      return;
+    }
+    const cached = await loadCachedBook(fileHash, next);
+    if (cached?.summary) {
+      await continueCachedBook(cached, fileHash, fileName, next);
+      return;
+    }
+    setStatus({ kind: "idle", message: "" });
   }
 
   async function onSample(sample: SampleBook) {
@@ -531,8 +594,9 @@ export function HomeApp() {
     finalSummary: string,
     hash: string,
     title: string,
-    options?: { skipQuiz?: boolean; skipAudio?: boolean },
+    options?: { skipQuiz?: boolean; skipAudio?: boolean; language?: OutputLanguageId },
   ) {
+    const language = options?.language ?? outputLanguageId;
     const quizPromise = options?.skipQuiz
       ? Promise.resolve(null)
       : fetch("/api/quiz", {
@@ -542,6 +606,7 @@ export function HomeApp() {
             fileHash: hash,
             title,
             summary: finalSummary,
+            language,
           }),
         });
 
@@ -554,6 +619,7 @@ export function HomeApp() {
             text: finalSummary,
             fileHash: hash,
             title,
+            language,
           }),
         });
 
@@ -621,12 +687,29 @@ export function HomeApp() {
         <p className="eyebrow">Read more books</p>
         <h1>Pustak Saathi</h1>
         <p className="lede">
-          Upload a PDF or try a sample book, get a short Hindi summary, listen to it, take a quiz, and
-          ask the book a question.
+          Upload a PDF or try a sample book, get a short summary in an Indian language, listen to it,
+          take a quiz, and ask the book a question.
         </p>
       </header>
 
       <section className="card stack">
+        <label className="language-choice">
+          उत्तर की भाषा
+          <span>Summary, audio, quiz, and answers</span>
+          <select
+            value={outputLanguageId}
+            disabled={busy}
+            onChange={(event) => void onOutputLanguage(parseOutputLanguage(event.target.value))}
+          >
+            {OUTPUT_LANGUAGE_IDS.map((id) => (
+              <option key={id} value={id}>
+                {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {pdfChosen ? (
         <label className="language-choice">
           स्कैन की गई PDF की भाषा
           <span>Scanned PDF language</span>
@@ -639,6 +722,7 @@ export function HomeApp() {
             <option value="en-IN">English</option>
           </select>
         </label>
+        ) : null}
 
         <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
 
@@ -667,8 +751,13 @@ export function HomeApp() {
         ) : null}
 
         <div className="actions">
-          <button className="button" type="button" disabled={busy || !bookText} onClick={() => void onSummarize()}>
-            Get Hindi summary
+          <button
+            className="button"
+            type="button"
+            disabled={busy || !bookText || Boolean(summary)}
+            onClick={() => void onSummarize()}
+          >
+            {summary ? "Summary ready" : summaryButtonLabel(outputLanguageId)}
           </button>
         </div>
 
@@ -681,12 +770,17 @@ export function HomeApp() {
         {progressWarning ? <p className="status">{progressWarning}</p> : null}
 
         {showReview && userId ? (
-          <ReviewMissed userId={userId} refreshKey={reviewTick} onProgressWarning={onProgressWarning} />
+          <ReviewMissed
+            userId={userId}
+            refreshKey={reviewTick}
+            language={outputLanguageId}
+            onProgressWarning={onProgressWarning}
+          />
         ) : null}
 
         {summary ? (
           <div className="stack">
-            <h2>Hindi summary</h2>
+            <h2>{summaryHeading(outputLanguageId)}</h2>
             {chapterNote ? <p className="meta">{chapterNote}</p> : null}
             <p className="summary">{summary}</p>
             <div className="actions">
@@ -708,26 +802,41 @@ export function HomeApp() {
           </div>
         ) : null}
 
-        {audio ? <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} /> : null}
+        {audio ? (
+          <AudioPlayer
+            key={`${audio.hash}-${audio.parts}`}
+            hash={audio.hash}
+            parts={audio.parts}
+            languageLabel={chosenLanguage.englishName}
+          />
+        ) : null}
 
         {questions && fileName && userId ? (
           <QuizCard
-            key={fileHash ?? "quiz"}
+            key={`${fileHash ?? "quiz"}-${outputLanguageId}`}
             questions={questions}
             book={fileName}
             userId={userId}
+            language={outputLanguageId}
             onProgressWarning={onProgressWarning}
             onReviewChange={bumpReview}
           />
         ) : null}
 
         {summary && bookText && fileHash && fileName ? (
-          <AskPanel fileHash={fileHash} bookText={bookText} title={fileName} />
+          <AskPanel
+            key={`${fileHash}-${outputLanguageId}`}
+            fileHash={fileHash}
+            bookText={bookText}
+            title={fileName}
+            language={outputLanguageId}
+          />
         ) : null}
       </section>
 
       <p className="footer-note">
-        Summaries use Sarvam 105B. Audio uses Bulbul. Voice uses Saaras. The API key stays on the server.
+        Summaries use Sarvam 105B. Audio uses Bulbul. Ask the book uses Saaras. Quiz voice uses Dictate.
+        Long books use EmbeddingGemma. The API key stays on the server.
       </p>
       <p className="powered-by">Powered by Sarvam AI</p>
     </main>

@@ -43,6 +43,7 @@ export async function invalidateDerivedBookCache(fileHash: string): Promise<void
     [fileHash],
   );
   await query("DELETE FROM audio_parts WHERE file_hash=$1", [fileHash]);
+  await invalidateLangBookCache(fileHash);
 }
 
 export async function saveExtractedText(
@@ -166,5 +167,129 @@ export async function saveQuiz(fileHash: string, questions: unknown): Promise<vo
      ON CONFLICT (file_hash) DO UPDATE
      SET quiz_json = COALESCE(books_cache.quiz_json, EXCLUDED.quiz_json)`,
     [fileHash, JSON.stringify(questions)],
+  );
+}
+
+export type CachedLangBook = {
+  file_hash: string;
+  language: string;
+  summary: string | null;
+  summary_en: string | null;
+  quiz_json: unknown;
+  audio_hash: string | null;
+  audio_parts: number;
+};
+
+export async function getCachedLangBook(
+  fileHash: string,
+  language: string,
+): Promise<CachedLangBook | null> {
+  const rows = await query<CachedLangBook>(
+    "SELECT file_hash, language, summary, summary_en, quiz_json, audio_hash, audio_parts FROM book_lang_cache WHERE file_hash = $1 AND language = $2",
+    [fileHash, language],
+  );
+  return rows?.[0] ?? null;
+}
+
+export async function saveLangSummary(
+  fileHash: string,
+  language: string,
+  summary: string,
+): Promise<void> {
+  await query(
+    `INSERT INTO book_lang_cache (file_hash, language, summary)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (file_hash, language) DO UPDATE
+     SET summary = COALESCE(book_lang_cache.summary, EXCLUDED.summary)`,
+    [fileHash, language, summary],
+  );
+}
+
+export async function saveLangEnglishSummary(
+  fileHash: string,
+  language: string,
+  summaryEn: string,
+): Promise<void> {
+  await query(
+    `INSERT INTO book_lang_cache (file_hash, language, summary_en)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (file_hash, language) DO UPDATE
+     SET summary_en = COALESCE(book_lang_cache.summary_en, EXCLUDED.summary_en)`,
+    [fileHash, language, summaryEn],
+  );
+}
+
+export async function saveLangQuiz(
+  fileHash: string,
+  language: string,
+  questions: unknown,
+): Promise<void> {
+  await query(
+    `INSERT INTO book_lang_cache (file_hash, language, quiz_json)
+     VALUES ($1, $2, $3::jsonb)
+     ON CONFLICT (file_hash, language) DO UPDATE
+     SET quiz_json = COALESCE(book_lang_cache.quiz_json, EXCLUDED.quiz_json)`,
+    [fileHash, language, JSON.stringify(questions)],
+  );
+}
+
+export async function saveLangAudioMeta(
+  fileHash: string,
+  language: string,
+  audioHash: string,
+  audioParts: number,
+): Promise<void> {
+  await query(
+    `INSERT INTO book_lang_cache (file_hash, language, audio_hash, audio_parts)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (file_hash, language) DO UPDATE
+     SET audio_hash = COALESCE(book_lang_cache.audio_hash, EXCLUDED.audio_hash),
+         audio_parts = CASE
+           WHEN book_lang_cache.audio_parts > 0 THEN book_lang_cache.audio_parts
+           ELSE EXCLUDED.audio_parts
+         END`,
+    [fileHash, language, audioHash, audioParts],
+  );
+}
+
+export async function invalidateLangBookCache(fileHash: string): Promise<void> {
+  const rows = await query<{ audio_hash: string | null }>(
+    "SELECT audio_hash FROM book_lang_cache WHERE file_hash = $1",
+    [fileHash],
+  );
+  for (const row of rows ?? []) {
+    if (row.audio_hash) {
+      await query("DELETE FROM audio_parts WHERE file_hash=$1", [row.audio_hash]);
+    }
+  }
+  await query("DELETE FROM book_lang_cache WHERE file_hash=$1", [fileHash]);
+  await query("DELETE FROM book_chunk_embeddings WHERE file_hash=$1", [fileHash]);
+  await query("DELETE FROM book_chunks WHERE file_hash=$1", [fileHash]);
+}
+
+export async function deleteChunkEmbeddings(fileHash: string): Promise<void> {
+  await query("DELETE FROM book_chunk_embeddings WHERE file_hash=$1", [fileHash]);
+}
+
+export async function getChunkEmbeddings(
+  fileHash: string,
+): Promise<Array<{ chunk_index: number; embedding: unknown }>> {
+  const rows = await query<{ chunk_index: number; embedding: unknown }>(
+    "SELECT chunk_index, embedding FROM book_chunk_embeddings WHERE file_hash = $1 ORDER BY chunk_index ASC",
+    [fileHash],
+  );
+  return rows ?? [];
+}
+
+export async function saveChunkEmbedding(
+  fileHash: string,
+  chunkIndex: number,
+  embedding: number[],
+): Promise<void> {
+  await query(
+    `INSERT INTO book_chunk_embeddings (file_hash, chunk_index, embedding)
+     VALUES ($1, $2, $3::jsonb)
+     ON CONFLICT (file_hash, chunk_index) DO NOTHING`,
+    [fileHash, chunkIndex, JSON.stringify(embedding)],
   );
 }

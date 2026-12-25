@@ -6,9 +6,10 @@ import { nextAudioPart } from "@/lib/audio-parts";
 type AudioPlayerProps = {
   hash: string;
   parts: number;
+  languageLabel?: string;
 };
 
-export function AudioPlayer({ hash, parts }: AudioPlayerProps) {
+export function AudioPlayer({ hash, parts, languageLabel = "Hindi" }: AudioPlayerProps) {
   const [part, setPart] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playWhenReadyRef = useRef(false);
@@ -39,12 +40,13 @@ export function AudioPlayer({ hash, parts }: AudioPlayerProps) {
   return (
     <div className="player">
       <p className="meta">
-        Hindi audio, part {part + 1} of {parts}
+        {languageLabel} audio, part {part + 1} of {parts}
       </p>
       <audio
         key={src}
         ref={audioRef}
         controls
+        preload="metadata"
         src={src}
         onEnded={() => {
           const next = nextAudioPart(part, parts);

@@ -1,13 +1,15 @@
 import type { TranscribeResponse } from "@/lib/contracts";
 import { jsonError } from "@/lib/http";
-import { consumePaidRouteQuota } from "@/lib/rate-limit";
+import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { SarvamRequestError, statusForSarvamError } from "@/lib/sarvam";
-import { filenameForAudio, normalizeAudioMime, transcribeAnswer, validateAudioUpload } from "@/lib/stt";
+import { transcribeSpokenAnswer } from "@/lib/dictate";
+import { isOutputLanguageId, parseOutputLanguage } from "@/lib/languages";
+import { filenameForAudio, normalizeAudioMime, validateAudioUpload } from "@/lib/stt";
 
 export async function POST(request: Request): Promise<Response> {
-  const quota = await consumePaidRouteQuota(request, "transcribe");
-  if (!quota.ok) {
-    return jsonError(quota.error, quota.status);
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
   }
 
   let form: FormData;
@@ -30,8 +32,27 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(valid.error, 400);
   }
 
+  const engineRaw = form.get("engine");
+  const engine = engineRaw === "dictate" ? "dictate" : "saaras";
+  const languageRaw = form.get("language");
+  if (typeof languageRaw === "string" && languageRaw && !isOutputLanguageId(languageRaw)) {
+    return jsonError("language must be one of the 10 supported Indian languages.", 400);
+  }
+  const language = parseOutputLanguage(languageRaw);
+
+  const quota = await consumePaidRouteQuota(request, "transcribe");
+  if (!quota.ok) {
+    return jsonError(quota.error, quota.status);
+  }
+
   try {
-    const transcript = await transcribeAnswer({ bytes, filename, mimeType });
+    const transcript = await transcribeSpokenAnswer({
+      bytes,
+      filename,
+      mimeType,
+      language,
+      engine,
+    });
     const body: TranscribeResponse = { transcript };
     return Response.json(body);
   } catch (error) {

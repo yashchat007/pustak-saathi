@@ -1,5 +1,11 @@
 import { query } from "./db";
 import type { AskRequest, AskResponse } from "./contracts";
+import {
+  embedQuestion,
+  loadOrCreateChunkEmbeddings,
+  rankChunksByEmbedding,
+} from "./embeddings";
+import { outputLanguage, parseOutputLanguage } from "./languages";
 import { createHindiChatCompletion } from "./sarvam";
 import { safeJsonParse } from "./text-utils";
 
@@ -7,6 +13,7 @@ export const QA_TIER1_CHARS = 60_000;
 export const QA_CHUNK_CHARS = 800;
 export const QA_CHUNK_OVERLAP = 160;
 export const QA_TOP_CHUNKS = 4;
+export const QA_EXPLAIN_WINDOW = 4_000;
 
 type MemoryChunks = Map<string, string[]>;
 
@@ -128,6 +135,37 @@ async function loadOrStoreChunks(fileHash: string, text: string): Promise<string
   return chunks;
 }
 
+export function contextAroundQuote(text: string, quote: string, window = QA_EXPLAIN_WINDOW): string {
+  const needle = quote.trim();
+  if (!needle) {
+    return text.slice(0, window);
+  }
+  const index = text.indexOf(needle);
+  if (index < 0) {
+    return text.slice(0, Math.min(text.length, window));
+  }
+  const start = Math.max(0, index - Math.floor(window / 3));
+  return text.slice(start, Math.min(text.length, start + window));
+}
+
+async function rankLongBookChunks(
+  fileHash: string,
+  question: string,
+  chunks: string[],
+): Promise<string[]> {
+  const vectors = await loadOrCreateChunkEmbeddings(fileHash, chunks);
+  if (vectors) {
+    const queryVector = await embedQuestion(question);
+    if (queryVector) {
+      const ranked = rankChunksByEmbedding(queryVector, chunks, vectors, QA_TOP_CHUNKS);
+      if (ranked.length > 0) {
+        return ranked;
+      }
+    }
+  }
+  return rankChunksBm25(question, chunks);
+}
+
 type QaJson = {
   answer?: string;
   quote?: string;
@@ -146,25 +184,57 @@ export function parseQaJson(raw: string): { answer: string; quote: string; found
   };
 }
 
+function shortSystem(languageRaw?: string): string {
+  const lang = outputLanguage(languageRaw);
+  return [
+    "Answer only from the book text.",
+    'Return JSON only: {"answer":"...","quote":"...","found":true}.',
+    `Write the answer in short ${lang.englishName} (${lang.nativeName}), using the native script.`,
+    "quote must be an exact source quote from the book.",
+    `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    "Do not invent facts.",
+  ].join(" ");
+}
+
+function explainSystem(languageRaw?: string): string {
+  const lang = outputLanguage(languageRaw);
+  return [
+    "Explain the previous answer using only the book text.",
+    'Return JSON only: {"answer":"...","quote":"...","found":true}.',
+    `Write a longer explanation of 5 to 8 sentences in ${lang.englishName} (${lang.nativeName}), using the native script.`,
+    "Add the surrounding events, who did what, and why it matters.",
+    "Do not repeat the previous short answer unchanged.",
+    "quote must be an exact source quote from the book.",
+    `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    "Do not invent facts.",
+  ].join(" ");
+}
+
 export async function askBook(request: AskRequest): Promise<AskResponse> {
+  const language = parseOutputLanguage(request.language);
+  const mode = request.mode === "explain" ? "explain" : "short";
   const tier = chooseQaTier(request.text);
   let context = request.text;
-  if (tier === 2) {
+
+  if (mode === "explain" && request.previousQuote) {
+    context = contextAroundQuote(request.text, request.previousQuote);
+  } else if (tier === 2) {
     const chunks = await loadOrStoreChunks(request.fileHash, request.text);
-    context = rankChunksBm25(request.question, chunks).join("\n\n");
+    context = (await rankLongBookChunks(request.fileHash, request.question, chunks)).join("\n\n");
+  } else if (mode === "explain" && request.text.length > QA_EXPLAIN_WINDOW) {
+    const chunks = splitOverlappingChunks(request.text);
+    context = rankChunksBm25(request.question, chunks).join("\n\n") || request.text.slice(0, QA_EXPLAIN_WINDOW);
   }
 
-  const mode = request.mode === "explain" ? "explain" : "short";
   const followUp =
     mode === "explain" && request.previousQuestion && request.previousAnswer
-      ? `\nPrevious question: ${request.previousQuestion}\nPrevious answer: ${request.previousAnswer}\nExplain the previous answer more clearly.`
+      ? `\nPrevious question: ${request.previousQuestion}\nPrevious short answer: ${request.previousAnswer}\nWrite a longer explanation of that answer.`
       : "";
 
   const raw = await createHindiChatCompletion({
-    system:
-      'Answer only from the book text. Return JSON only: {"answer":"...","quote":"...","found":true}. Write the answer in short Hindi (Devanagari). quote must be an exact source quote from the book. If the book does not contain the answer, set found to false, leave quote empty, and say clearly in Hindi that the book does not contain the answer. Do not invent facts.',
+    system: mode === "explain" ? explainSystem(language) : shortSystem(language),
     user: `Mode: ${mode}\nQuestion: ${request.question}${followUp}\n\nBook text:\n${context}`,
-    maxTokens: mode === "explain" ? 700 : 400,
+    maxTokens: mode === "explain" ? 900 : 400,
     jsonObject: true,
     errorMessage: "Could not answer from the book.",
   });
@@ -175,6 +245,10 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
   }
 
   return { ...parsed, tier };
+}
+
+export function clearQaChunks(fileHash: string): void {
+  memoryChunks().delete(fileHash);
 }
 
 export function resetQaMemoryForTests(): void {

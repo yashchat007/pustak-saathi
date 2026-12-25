@@ -9,12 +9,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const hash = new URL(request.url).searchParams.get("hash");
+  const params = new URL(request.url).searchParams;
+  const hash = params.get("hash");
   if (!hash || !isFileHash(hash)) {
     return jsonError("hash must be a 12-character hex string.", 400);
   }
 
-  const body: BookCacheResponse = await lookupBookCache(hash);
+  const body: BookCacheResponse = await lookupBookCache(hash, params.get("lang"));
   return Response.json(body);
 }
 

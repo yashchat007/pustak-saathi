@@ -1,0 +1,165 @@
+export const OUTPUT_LANGUAGE_IDS = [
+  "hi",
+  "bn",
+  "ta",
+  "te",
+  "gu",
+  "kn",
+  "ml",
+  "mr",
+  "pa",
+  "od",
+] as const;
+
+export type OutputLanguageId = (typeof OUTPUT_LANGUAGE_IDS)[number];
+
+export type OutputLanguage = {
+  id: OutputLanguageId;
+  englishName: string;
+  nativeName: string;
+  ttsCode: string;
+  sttCode: string;
+  dictateCode: string;
+  translateCode: string;
+  speaker: string;
+  script: RegExp;
+};
+
+export const DEFAULT_OUTPUT_LANGUAGE: OutputLanguageId = "hi";
+
+export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
+  hi: {
+    id: "hi",
+    englishName: "Hindi",
+    nativeName: "हिन्दी",
+    ttsCode: "hi-IN",
+    sttCode: "hi-IN",
+    dictateCode: "hi-IN",
+    translateCode: "hi-IN",
+    speaker: "roopa_hi_narration",
+    script: /[\u0900-\u097F]/,
+  },
+  bn: {
+    id: "bn",
+    englishName: "Bengali",
+    nativeName: "বাংলা",
+    ttsCode: "bn-IN",
+    sttCode: "bn-IN",
+    dictateCode: "bn-IN",
+    translateCode: "bn-IN",
+    speaker: "roopa_bn_conversational",
+    script: /[\u0980-\u09FF]/,
+  },
+  ta: {
+    id: "ta",
+    englishName: "Tamil",
+    nativeName: "தமிழ்",
+    ttsCode: "ta-IN",
+    sttCode: "ta-IN",
+    dictateCode: "ta-IN",
+    translateCode: "ta-IN",
+    speaker: "meenakshi_ta_narration",
+    script: /[\u0B80-\u0BFF]/,
+  },
+  te: {
+    id: "te",
+    englishName: "Telugu",
+    nativeName: "తెలుగు",
+    ttsCode: "te-IN",
+    sttCode: "te-IN",
+    dictateCode: "te-IN",
+    translateCode: "te-IN",
+    speaker: "kavitha_te_narration",
+    script: /[\u0C00-\u0C7F]/,
+  },
+  gu: {
+    id: "gu",
+    englishName: "Gujarati",
+    nativeName: "ગુજરાતી",
+    ttsCode: "gu-IN",
+    sttCode: "gu-IN",
+    dictateCode: "gu-IN",
+    translateCode: "gu-IN",
+    speaker: "pooja_gu_conversational",
+    script: /[\u0A80-\u0AFF]/,
+  },
+  kn: {
+    id: "kn",
+    englishName: "Kannada",
+    nativeName: "ಕನ್ನಡ",
+    ttsCode: "kn-IN",
+    sttCode: "kn-IN",
+    dictateCode: "kn-IN",
+    translateCode: "kn-IN",
+    speaker: "chaitra_kn_narration",
+    script: /[\u0C80-\u0CFF]/,
+  },
+  ml: {
+    id: "ml",
+    englishName: "Malayalam",
+    nativeName: "മലയാളം",
+    ttsCode: "ml-IN",
+    sttCode: "ml-IN",
+    dictateCode: "ml-IN",
+    translateCode: "ml-IN",
+    speaker: "anagha_ml_companion",
+    script: /[\u0D00-\u0D7F]/,
+  },
+  mr: {
+    id: "mr",
+    englishName: "Marathi",
+    nativeName: "मराठी",
+    ttsCode: "mr-IN",
+    sttCode: "mr-IN",
+    dictateCode: "mr-IN",
+    translateCode: "mr-IN",
+    speaker: "mrunal_mr_narration",
+    script: /[\u0900-\u097F]/,
+  },
+  pa: {
+    id: "pa",
+    englishName: "Punjabi",
+    nativeName: "ਪੰਜਾਬੀ",
+    ttsCode: "pa-IN",
+    sttCode: "pa-IN",
+    dictateCode: "pa-IN",
+    translateCode: "pa-IN",
+    speaker: "harpreet_pa_narration",
+    script: /[\u0A00-\u0A7F]/,
+  },
+  od: {
+    id: "od",
+    englishName: "Odia",
+    nativeName: "ଓଡ଼ିଆ",
+    ttsCode: "od-IN",
+    sttCode: "od-IN",
+    dictateCode: "or-IN",
+    translateCode: "od-IN",
+    speaker: "debasish_or_narration",
+    script: /[\u0B00-\u0B7F]/,
+  },
+};
+
+export function isOutputLanguageId(value: unknown): value is OutputLanguageId {
+  return typeof value === "string" && (OUTPUT_LANGUAGE_IDS as readonly string[]).includes(value);
+}
+
+export function parseOutputLanguage(value: unknown): OutputLanguageId {
+  return isOutputLanguageId(value) ? value : DEFAULT_OUTPUT_LANGUAGE;
+}
+
+export function outputLanguage(value: unknown): OutputLanguage {
+  return OUTPUT_LANGUAGES[parseOutputLanguage(value)];
+}
+
+export function languageHasScript(text: string, language: OutputLanguageId): boolean {
+  return OUTPUT_LANGUAGES[language].script.test(text);
+}
+
+export function summaryButtonLabel(language: OutputLanguageId): string {
+  return `Get ${OUTPUT_LANGUAGES[language].englishName} summary`;
+}
+
+export function summaryHeading(language: OutputLanguageId): string {
+  return `${OUTPUT_LANGUAGES[language].englishName} summary`;
+}

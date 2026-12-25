@@ -1,7 +1,9 @@
-import { SarvamAIClient, SarvamAIError } from "sarvamai";
+import { outputLanguage, type OutputLanguageId } from "./languages";
 
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v1/chat/completions";
 const SARVAM_PRISM_URL = "https://api.sarvam.ai/v2/systemone";
+const SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech";
+const SARVAM_FETCH_MS = 50_000;
 
 export class SarvamConfigError extends Error {
   constructor(message: string) {
@@ -39,9 +41,10 @@ function readApiKey(): string {
   return key;
 }
 
-export function getSarvamClient(): SarvamAIClient {
-  return new SarvamAIClient({
-    apiSubscriptionKey: readApiKey(),
+export function sarvamFetch(url: string, init: RequestInit): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(SARVAM_FETCH_MS),
   });
 }
 
@@ -67,7 +70,7 @@ export async function createHindiChatCompletion(options: {
 }): Promise<string> {
   const apiKey = readApiKey();
 
-  const response = await fetch(SARVAM_CHAT_URL, {
+  const response = await sarvamFetch(SARVAM_CHAT_URL, {
     method: "POST",
     headers: {
       "api-subscription-key": apiKey,
@@ -95,13 +98,13 @@ export async function createHindiChatCompletion(options: {
   if (!response.ok) {
     throw publicSarvamError(
       response.status,
-      options.errorMessage ?? "Could not write the Hindi summary.",
+      options.errorMessage ?? "Could not write the summary.",
     );
   }
 
   const content = payload?.choices?.[0]?.message?.content?.trim() ?? "";
   if (!content) {
-    throw new SarvamRequestError("Sarvam returned an empty summary.", 502);
+    throw new SarvamRequestError("Sarvam returned an empty response.", 502);
   }
   return content;
 }
@@ -120,7 +123,7 @@ export async function gradeWithPrism(options: {
   answer: string;
 }): Promise<string> {
   const apiKey = readApiKey();
-  const response = await fetch(SARVAM_PRISM_URL, {
+  const response = await sarvamFetch(SARVAM_PRISM_URL, {
     method: "POST",
     headers: {
       "api-subscription-key": apiKey,
@@ -167,30 +170,51 @@ export async function gradeWithPrism(options: {
   return choice;
 }
 
-export async function synthesizeHindiMp3(text: string): Promise<Buffer> {
-  try {
-    const client = getSarvamClient();
-    const audio = await client.textToSpeech.convert({
+type TtsResponsePayload = {
+  audios?: string[];
+};
+
+export async function synthesizeMp3(
+  text: string,
+  language: OutputLanguageId = "hi",
+): Promise<Buffer> {
+  const apiKey = readApiKey();
+  const lang = outputLanguage(language);
+  const response = await sarvamFetch(SARVAM_TTS_URL, {
+    method: "POST",
+    headers: {
+      "api-subscription-key": apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
       text,
-      language_code: "hi-IN",
+      language_code: lang.ttsCode,
       model: "bulbul:v4-flash",
-      speaker: "roopa_hi_narration",
+      speaker: lang.speaker,
       output_audio_codec: "mp3",
-    });
-    const encoded = audio.audios[0];
-    if (!encoded) {
-      throw new SarvamRequestError("Sarvam returned no audio.", 502);
-    }
-    return Buffer.from(encoded, "base64");
-  } catch (error) {
-    if (error instanceof SarvamConfigError || error instanceof SarvamRequestError) {
-      throw error;
-    }
-    if (error instanceof SarvamAIError) {
-      throw publicSarvamError(error.statusCode ?? 502, "Could not create the Hindi audio.");
-    }
-    throw new SarvamRequestError("Could not create the Hindi audio.", 502);
+    }),
+  });
+
+  let payload: TtsResponsePayload | null = null;
+  try {
+    payload = (await response.json()) as TtsResponsePayload;
+  } catch {
+    payload = null;
   }
+
+  if (!response.ok) {
+    throw publicSarvamError(response.status, "Could not create the audio.");
+  }
+
+  const encoded = payload?.audios?.[0];
+  if (!encoded) {
+    throw new SarvamRequestError("Sarvam returned no audio.", 502);
+  }
+  return Buffer.from(encoded, "base64");
+}
+
+export async function synthesizeHindiMp3(text: string): Promise<Buffer> {
+  return synthesizeMp3(text, "hi");
 }
 
 export function statusForSarvamError(error: unknown): { status: number; message: string } {
@@ -199,6 +223,9 @@ export function statusForSarvamError(error: unknown): { status: number; message:
   }
   if (error instanceof SarvamRequestError) {
     return { status: error.status, message: error.message };
+  }
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+    return { status: 504, message: "The Sarvam request took too long. Please try again." };
   }
   return { status: 502, message: "The Sarvam request failed." };
 }

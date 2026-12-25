@@ -8,10 +8,24 @@ type MemoryBook = {
   questions?: QuizQuestion[];
 };
 
+type MemoryLangBook = {
+  summary?: string;
+  summaryEn?: string;
+  questions?: QuizQuestion[];
+  audioHash?: string;
+  audioParts?: number;
+};
+
 type GlobalMemory = {
   books?: Map<string, MemoryBook>;
   chunks?: Map<string, string>;
+  langs?: Map<string, MemoryLangBook>;
+  embeddings?: Map<string, number[][]>;
 };
+
+function langKey(fileHash: string, language: string): string {
+  return `${fileHash}:${language}`;
+}
 
 const globalMemory = globalThis as typeof globalThis & { __pustakMemory?: GlobalMemory };
 
@@ -111,6 +125,119 @@ export function getMemoryChunkSummary(chunkHash: string): string | null {
   return chunks().get(chunkHash) ?? null;
 }
 
+function langs(): Map<string, MemoryLangBook> {
+  globalMemory.__pustakMemory ??= {};
+  globalMemory.__pustakMemory.langs ??= new Map();
+  return globalMemory.__pustakMemory.langs;
+}
+
+function langEntry(fileHash: string, language: string): MemoryLangBook {
+  const store = langs();
+  const key = langKey(fileHash, language);
+  const current = store.get(key) ?? {};
+  store.set(key, current);
+  return current;
+}
+
+export function saveMemoryLangSummary(fileHash: string, language: string, summary: string): void {
+  const current = langEntry(fileHash, language);
+  if (!current.summary) {
+    current.summary = summary;
+  }
+}
+
+export function getMemoryLangSummary(fileHash: string, language: string): string | null {
+  return langs().get(langKey(fileHash, language))?.summary ?? null;
+}
+
+export function saveMemoryLangEnglishSummary(
+  fileHash: string,
+  language: string,
+  summaryEn: string,
+): void {
+  const current = langEntry(fileHash, language);
+  if (!current.summaryEn) {
+    current.summaryEn = summaryEn;
+  }
+}
+
+export function getMemoryLangEnglishSummary(fileHash: string, language: string): string | null {
+  return langs().get(langKey(fileHash, language))?.summaryEn ?? null;
+}
+
+export function saveMemoryLangQuiz(
+  fileHash: string,
+  language: string,
+  questions: QuizQuestion[],
+): void {
+  const current = langEntry(fileHash, language);
+  if (!current.questions) {
+    current.questions = questions;
+  }
+}
+
+export function getMemoryLangQuiz(fileHash: string, language: string): QuizQuestion[] | null {
+  return langs().get(langKey(fileHash, language))?.questions ?? null;
+}
+
+export function saveMemoryLangAudio(
+  fileHash: string,
+  language: string,
+  audioHash: string,
+  audioParts: number,
+): void {
+  const current = langEntry(fileHash, language);
+  if (!current.audioParts) {
+    current.audioHash = audioHash;
+    current.audioParts = audioParts;
+  }
+}
+
+export function getMemoryLangAudio(
+  fileHash: string,
+  language: string,
+): { audioHash: string; audioParts: number } | null {
+  const current = langs().get(langKey(fileHash, language));
+  if (!current?.audioHash || !current.audioParts) {
+    return null;
+  }
+  return { audioHash: current.audioHash, audioParts: current.audioParts };
+}
+
+export function clearMemoryLangBooks(fileHash: string): void {
+  const store = langs();
+  for (const key of [...store.keys()]) {
+    if (key.startsWith(`${fileHash}:`)) {
+      store.delete(key);
+    }
+  }
+}
+
+function embeddings(): Map<string, number[][]> {
+  globalMemory.__pustakMemory ??= {};
+  globalMemory.__pustakMemory.embeddings ??= new Map();
+  return globalMemory.__pustakMemory.embeddings;
+}
+
+export function saveMemoryEmbeddings(fileHash: string, vectors: number[][]): void {
+  if (!embeddings().has(fileHash)) {
+    embeddings().set(fileHash, vectors);
+  }
+}
+
+export function getMemoryEmbeddings(fileHash: string): number[][] | null {
+  return embeddings().get(fileHash) ?? null;
+}
+
+export function clearMemoryEmbeddings(fileHash: string): void {
+  embeddings().delete(fileHash);
+}
+
 export function resetMemoryCacheForTests(): void {
-  globalMemory.__pustakMemory = { books: new Map(), chunks: new Map() };
+  globalMemory.__pustakMemory = {
+    books: new Map(),
+    chunks: new Map(),
+    langs: new Map(),
+    embeddings: new Map(),
+  };
 }

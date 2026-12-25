@@ -8,6 +8,7 @@ import {
   type TranslateRequest,
   type TtsRequest,
 } from "./contracts";
+import { isOutputLanguageId, parseOutputLanguage } from "./languages";
 import { MAX_SUMMARIZE_CHARS, MAX_TTS_CHARS } from "./text-utils";
 
 export type ValidationOk<T> = { ok: true; value: T };
@@ -72,7 +73,15 @@ export function validateSummarizeRequest(body: unknown): ValidationResult<Summar
     final = body.final;
   }
 
-  return { ok: true, value: { text, mode, fileHash, title, final } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { text, mode, fileHash, title, final, language } };
 }
 
 export function validateTtsRequest(body: unknown): ValidationResult<TtsRequest> {
@@ -113,7 +122,15 @@ export function validateTtsRequest(body: unknown): ValidationResult<TtsRequest> 
     purpose = body.purpose;
   }
 
-  return { ok: true, value: { text, fileHash, title, purpose } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { text, fileHash, title, purpose, language } };
 }
 
 export function validateAudioQuery(hash: string | null, part: string | null): ValidationResult<{
@@ -144,6 +161,9 @@ export function validateQuizRequest(body: unknown): ValidationResult<QuizRequest
   if (!summary) {
     return { ok: false, error: "summary is required." };
   }
+  if (summary.length > 4_000) {
+    return { ok: false, error: "The summary is too long to quiz." };
+  }
   const fileHash = readString(body.fileHash);
   if (!fileHash || !isFileHash(fileHash)) {
     return { ok: false, error: "fileHash must be a 12-character hex string." };
@@ -158,7 +178,15 @@ export function validateQuizRequest(body: unknown): ValidationResult<QuizRequest
     title = rawTitle.slice(0, 200);
   }
 
-  return { ok: true, value: { summary, fileHash, title } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { summary, fileHash, title, language } };
 }
 
 export function validateGradeRequest(body: unknown): ValidationResult<GradeRequest> {
@@ -198,7 +226,15 @@ export function validateTranslateRequest(body: unknown): ValidationResult<Transl
     fileHash = rawHash;
   }
 
-  return { ok: true, value: { text, fileHash } };
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
+
+  return { ok: true, value: { text, fileHash, language } };
 }
 
 export function isDocJobId(value: string): boolean {
@@ -234,4 +270,8 @@ export function validateDocLanguage(value: unknown): ValidationResult<"en-IN" | 
     return { ok: true, value };
   }
   return { ok: false, error: "language must be en-IN or hi-IN." };
+}
+
+export function readOutputLanguage(value: unknown): string {
+  return parseOutputLanguage(value);
 }

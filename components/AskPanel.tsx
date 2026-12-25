@@ -5,10 +5,13 @@ import { AudioPlayer } from "@/components/AudioPlayer";
 import { MicButton } from "@/components/MicButton";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
 
+const ASK_TIMEOUT_MS = 50_000;
+
 type AskPanelProps = {
   fileHash: string;
   bookText: string;
   title: string;
+  language?: string;
 };
 
 async function readError(response: Response): Promise<string> {
@@ -20,11 +23,12 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
+export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPanelProps) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [audio, setAudio] = useState<TtsResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyMode, setBusyMode] = useState<"short" | "explain" | "audio" | null>(null);
   const [error, setError] = useState("");
   const [lastQuestion, setLastQuestion] = useState("");
 
@@ -34,31 +38,52 @@ export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
       return;
     }
     setBusy(true);
+    setBusyMode(mode);
     setError("");
     setAudio(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), ASK_TIMEOUT_MS);
     try {
       const response = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           fileHash,
           question: asked,
           text: bookText,
           mode,
+          language,
           previousQuestion: lastQuestion,
           previousAnswer: answer?.answer,
+          previousQuote: answer?.quote,
         }),
       });
       if (!response.ok) {
         throw new Error(await readError(response));
       }
       const data = (await response.json()) as AskResponse;
+      if (mode === "explain" && answer && data.answer.trim() === answer.answer.trim()) {
+        throw new Error(
+          "A longer explanation did not come back. Please try Explain this again.",
+        );
+      }
       setAnswer(data);
       setLastQuestion(asked);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "किताब से उत्तर नहीं मिला। Could not ask the book.");
+      if (caught instanceof Error && caught.name === "AbortError") {
+        setError(
+          mode === "explain"
+            ? "The explanation took too long. Please try again."
+            : "The answer took too long. Please try again.",
+        );
+      } else {
+        setError(caught instanceof Error ? caught.message : "किताब से उत्तर नहीं मिला। Could not ask the book.");
+      }
     } finally {
+      window.clearTimeout(timer);
       setBusy(false);
+      setBusyMode(null);
     }
   }
 
@@ -67,6 +92,7 @@ export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
       return;
     }
     setBusy(true);
+    setBusyMode("audio");
     setError("");
     try {
       const response = await fetch("/api/tts", {
@@ -77,6 +103,7 @@ export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
           fileHash,
           title,
           purpose: "answer",
+          language,
         }),
       });
       if (!response.ok) {
@@ -87,6 +114,7 @@ export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
       setError(caught instanceof Error ? caught.message : "उत्तर की आवाज़ नहीं बन सकी। Could not speak the answer.");
     } finally {
       setBusy(false);
+      setBusyMode(null);
     }
   }
 
@@ -104,15 +132,21 @@ export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
           disabled={busy}
           onChange={(event) => setQuestion(event.target.value)}
         />
-        <MicButton disabled={busy} onTranscript={setQuestion} onError={setError} />
+        <MicButton
+          disabled={busy}
+          engine="saaras"
+          language={language}
+          onTranscript={setQuestion}
+          onError={setError}
+        />
       </div>
       <div className="actions">
         <button className="button" type="button" disabled={busy || !question.trim()} onClick={() => void ask("short")}>
-          {busy ? "Asking..." : "Ask"}
+          {busy && busyMode === "short" ? "Asking..." : "Ask"}
         </button>
         {answer ? (
           <button className="button secondary" type="button" disabled={busy} onClick={() => void ask("explain")}>
-            Explain this
+            {busy && busyMode === "explain" ? "Explaining..." : "Explain this"}
           </button>
         ) : null}
         {answer ? (
@@ -131,7 +165,9 @@ export function AskPanel({ fileHash, bookText, title }: AskPanelProps) {
           ) : null}
         </div>
       ) : null}
-      {audio ? <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} /> : null}
+      {audio ? (
+        <AudioPlayer key={`${audio.hash}-${audio.parts}`} hash={audio.hash} parts={audio.parts} languageLabel="Answer" />
+      ) : null}
     </div>
   );
 }

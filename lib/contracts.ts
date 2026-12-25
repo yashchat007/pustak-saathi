@@ -15,6 +15,7 @@ export type SummarizeRequest = {
   fileHash: string;
   title?: string;
   final?: boolean;
+  language?: string;
 };
 
 export type SummarizeResponse = {
@@ -27,6 +28,7 @@ export type TtsRequest = {
   fileHash: string;
   title?: string;
   purpose?: "summary" | "answer";
+  language?: string;
 };
 
 export type TtsResponse = {
@@ -56,6 +58,7 @@ export type QuizRequest = {
   summary: string;
   fileHash: string;
   title?: string;
+  language?: string;
 };
 
 export type QuizResponse = {
@@ -76,6 +79,8 @@ export type AskRequest = {
   mode?: AskMode;
   previousQuestion?: string;
   previousAnswer?: string;
+  previousQuote?: string;
+  language?: string;
 };
 
 export type AskResponse = {
@@ -128,12 +133,15 @@ export type BookCacheResponse = {
   extractedText: string | null;
   extractedLanguage: string | null;
   audioParts: number;
+  audioHash?: string | null;
   questions: QuizQuestion[] | null;
+  language?: string;
 };
 
 export type TranslateRequest = {
   text: string;
   fileHash?: string;
+  language?: string;
 };
 
 export type TranslateResponse = {
