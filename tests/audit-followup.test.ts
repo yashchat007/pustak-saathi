@@ -110,12 +110,14 @@ describe("audit UI copy", () => {
     const quiz = await readFile(new URL("../components/QuizCard.tsx", import.meta.url), "utf8");
 
     assert.match(home, /Scanned PDF language/);
-    assert.match(home, /स्कैन की गई PDF की भाषा/);
+    assert.match(home, /scannedPdfLanguage/);
+    assert.match(home, /Scanned PDF language/);
     assert.ok(home.indexOf("Scanned PDF language") < home.indexOf("<UploadBox"));
     assert.match(home, /setProgressWarning\(""\)/);
     assert.match(mic, /Transcribing/);
     assert.doesNotMatch(mic, /Listening\.\.\./);
-    assert.match(quiz, /सही उत्तर/);
+    assert.match(quiz, /correctAnswer/);
+    assert.match(quiz, /Correct answer/);
     assert.match(quiz, /stopSignal=\{micStop\}/);
     assert.match(quiz, /verdictRef\.current/);
     assert.doesNotMatch(home, /—/);

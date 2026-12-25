@@ -76,7 +76,7 @@ export async function dictateAnswer(
       throw new SarvamRequestError("Sarvam is rate limiting requests. Please wait and try again.", 429);
     }
     throw new SarvamRequestError(
-      "आवाज़ समझ नहीं आई। Could not transcribe the recording.",
+      "Could not transcribe the recording.",
       response.status >= 400 && response.status < 600 ? response.status : 502,
     );
   }
@@ -85,7 +85,7 @@ export async function dictateAnswer(
   const raw = payload?.transcript?.trim() ?? "";
   const transcript = cleaned || raw;
   if (!transcript) {
-    throw new SarvamRequestError("आवाज़ से कोई शब्द नहीं मिला। No transcript came back.", 502);
+    throw new SarvamRequestError("No transcript came back.", 502);
   }
   return transcript;
 }

@@ -8,7 +8,7 @@ import {
   type TranslateRequest,
   type TtsRequest,
 } from "./contracts";
-import { isOutputLanguageId } from "./languages";
+import { isDocLanguageCode, isOutputLanguageId, parseDocLanguage } from "./languages";
 import { MAX_SUMMARIZE_CHARS, MAX_TTS_CHARS } from "./text-utils";
 
 export const MAX_GRADE_FIELD_CHARS = 2_000;
@@ -212,9 +212,16 @@ export function validateGradeRequest(body: unknown): ValidationResult<GradeReque
   ) {
     return { ok: false, error: "The question or answer is too long." };
   }
+  let language: string | undefined;
+  if (body.language !== undefined) {
+    if (!isOutputLanguageId(body.language)) {
+      return { ok: false, error: "language must be one of the 10 supported Indian languages." };
+    }
+    language = body.language;
+  }
   return {
     ok: true,
-    value: { question, expected, answer },
+    value: { question, expected, answer, language },
   };
 }
 
@@ -284,9 +291,15 @@ export function validateProgressSaveRequest(body: unknown): ValidationResult<Pro
   };
 }
 
-export function validateDocLanguage(value: unknown): ValidationResult<"en-IN" | "hi-IN"> {
-  if (value === "en-IN" || value === "hi-IN") {
+export function validateDocLanguage(value: unknown): ValidationResult<string> {
+  if (value === "en-IN") {
+    return { ok: true, value: "en-IN" };
+  }
+  if (isOutputLanguageId(value)) {
+    return { ok: true, value: parseDocLanguage(value) };
+  }
+  if (typeof value === "string" && isDocLanguageCode(value)) {
     return { ok: true, value };
   }
-  return { ok: false, error: "language must be en-IN or hi-IN." };
+  return { ok: false, error: "language must be English or one of the 10 supported Indian languages." };
 }

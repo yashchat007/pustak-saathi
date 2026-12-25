@@ -30,7 +30,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("fileHash must be a 12-character hex string.", 400);
   }
   if (!text) {
-    return jsonError("किताब का पाठ नहीं मिला। Book text is required.", 400);
+    return jsonError("Book text is required.", 400);
   }
   if (text.length > MAX_BOOK_CHARS) {
     return jsonError("This book is too long for the current limit.", 400);

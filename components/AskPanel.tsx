@@ -5,6 +5,7 @@ import { AudioPlayer } from "@/components/AudioPlayer";
 import { MicButton } from "@/components/MicButton";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
 import { LONG_BOOK_ASK_CHARS } from "@/lib/text-utils";
+import { bilingual, uiCopy } from "@/lib/ui-copy";
 
 const ASK_TIMEOUT_MS = 50_000;
 const LONG_ASK_TIMEOUT_MS = 120_000;
@@ -16,16 +17,19 @@ type AskPanelProps = {
   language?: string;
 };
 
-async function readError(response: Response): Promise<string> {
+async function readError(response: Response, fallback: string): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "किताब से उत्तर नहीं मिला। Could not ask the book.";
+    return data.error ?? fallback;
   } catch {
-    return "किताब से उत्तर नहीं मिला। Could not ask the book.";
+    return fallback;
   }
 }
 
 export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPanelProps) {
+  const copy = uiCopy(language);
+  const askError = bilingual(copy.couldNotAsk, "Could not ask the book.");
+  const speakError = bilingual(copy.couldNotSpeakAnswer, "Could not speak the answer.");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<AskResponse | null>(null);
   const [audio, setAudio] = useState<TtsResponse | null>(null);
@@ -43,6 +47,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
     }
     let cancelled = false;
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), LONG_ASK_TIMEOUT_MS);
     void fetch("/api/prepare-ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -51,12 +56,14 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
     })
       .catch(() => undefined)
       .finally(() => {
+        window.clearTimeout(timer);
         if (!cancelled) {
           setPreparing(false);
         }
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
       controller.abort();
     };
   }, [fileHash, bookText, longBook]);
@@ -93,7 +100,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         }),
       });
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(await readError(response, askError));
       }
       const data = (await response.json()) as AskResponse;
       if (
@@ -115,7 +122,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
             : "The answer took too long. Please try again.",
         );
       } else {
-        setError(caught instanceof Error ? caught.message : "किताब से उत्तर नहीं मिला। Could not ask the book.");
+        setError(caught instanceof Error ? caught.message : askError);
       }
     } finally {
       window.clearTimeout(timer);
@@ -148,7 +155,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         return;
       }
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(await readError(response, speakError));
       }
       const data = (await response.json()) as TtsResponse;
       if (gen !== audioRequest.current) {
@@ -159,7 +166,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
       if (gen !== audioRequest.current) {
         return;
       }
-      setError(caught instanceof Error ? caught.message : "उत्तर की आवाज़ नहीं बन सकी। Could not speak the answer.");
+      setError(caught instanceof Error ? caught.message : speakError);
     } finally {
       if (gen === audioRequest.current) {
         setBusy(false);
@@ -170,10 +177,10 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
 
   return (
     <div className="ask stack">
-      <h2>Ask the book</h2>
+      <h2>{bilingual(copy.askTheBook, "Ask the book")}</h2>
       {preparing ? <p className="status">Preparing the book for questions...</p> : null}
       <label className="quiz-label" htmlFor="ask-question">
-        किताब से पूछें
+        {copy.askTheBook}
       </label>
       <div className="answer-row">
         <input
@@ -217,7 +224,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           <p className="summary">{answer.answer}</p>
           {answer.quote ? <p className="quote">“{answer.quote}”</p> : null}
           {!answer.found ? (
-            <p className="status">इस किताब में यह उत्तर नहीं मिला। The book does not contain this answer.</p>
+            <p className="status">{bilingual(copy.answerNotInBook, "The book does not contain this answer.")}</p>
           ) : null}
         </div>
       ) : null}

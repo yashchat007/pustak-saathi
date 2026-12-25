@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "../lib/review-copy";
+import { uiCopy } from "../lib/ui-copy";
 
 async function collectSourceFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -58,7 +59,8 @@ describe("missed-question confirmation", () => {
     assert.equal(REVIEW_FIXED_MESSAGE, "सही किया - सूची से हटा दिया।");
     assert.doesNotMatch(REVIEW_FIXED_MESSAGE, /—/);
     assert.equal(REVIEW_FIXED_DELAY_MS, 2000);
-    assert.match(review, /REVIEW_FIXED_MESSAGE/);
+    assert.match(review, /reviewFixed/);
+    assert.equal(REVIEW_FIXED_MESSAGE, uiCopy("hi").reviewFixed);
     assert.match(review, /REVIEW_FIXED_DELAY_MS/);
   });
 

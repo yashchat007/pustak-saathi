@@ -3,7 +3,7 @@ import { lookupBookCache, rememberExtractedText } from "@/lib/book-cache";
 import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { requireSameAppRequest } from "@/lib/rate-limit";
 import { MAX_BOOK_CHARS } from "@/lib/text-utils";
-import { isFileHash } from "@/lib/validate";
+import { isFileHash, validateDocLanguage } from "@/lib/validate";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -42,7 +42,14 @@ export async function POST(request: Request): Promise<Response> {
   const hash = typeof body.hash === "string" ? body.hash.trim() : "";
   const extractedText = typeof body.extractedText === "string" ? body.extractedText.trim() : "";
   const languageRaw = typeof body.language === "string" ? body.language.trim() : "";
-  const language = languageRaw === "en-IN" || languageRaw === "hi-IN" ? languageRaw : null;
+  let language: string | null = null;
+  if (languageRaw) {
+    const parsedLanguage = validateDocLanguage(languageRaw);
+    if (!parsedLanguage.ok) {
+      return jsonError(parsedLanguage.error, 400);
+    }
+    language = parsedLanguage.value;
+  }
   if (!isFileHash(hash) || !extractedText) {
     return jsonError("hash and extractedText are required.", 400);
   }

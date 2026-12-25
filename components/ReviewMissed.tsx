@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
+import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
 import { isOutputLanguageId, languageFromQuestionText } from "@/lib/languages";
-import { REVIEW_FIXED_DELAY_MS, REVIEW_FIXED_MESSAGE } from "@/lib/review-copy";
+import { REVIEW_FIXED_DELAY_MS } from "@/lib/review-copy";
+import { bilingual, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
 type ReviewMissedProps = {
   userId: string;
@@ -12,16 +14,6 @@ type ReviewMissedProps = {
   language?: string;
   onProgressWarning: (message: string) => void;
 };
-
-function verdictLabel(verdict: GradeVerdict): string {
-  if (verdict === "correct") {
-    return "सही / Correct";
-  }
-  if (verdict === "partly") {
-    return "आंशिक रूप से सही / Partly correct";
-  }
-  return "गलत / Wrong";
-}
 
 function verdictClass(verdict: GradeVerdict): string {
   if (verdict === "correct") {
@@ -58,6 +50,7 @@ export function ReviewMissed({
     }
     return detected;
   }
+  const copy = uiCopy(language);
   const [items, setItems] = useState<MissedQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, GradeVerdict>>({});
@@ -99,7 +92,7 @@ export function ReviewMissed({
     async function load() {
       setLoading(true);
       try {
-        const response = await fetch(`/api/missed?user_id=${encodeURIComponent(userId)}`);
+        const response = await clientFetch(`/api/missed?user_id=${encodeURIComponent(userId)}`);
         if (!response.ok) {
           throw new Error(await readError(response));
         }
@@ -120,12 +113,23 @@ export function ReviewMissed({
               }),
           );
           if (!data.stored) {
-            onProgressWarning("समीक्षा इस सत्र की याद से चल रही है। Review is using in-page memory because the database is unavailable.");
+            onProgressWarning(
+              bilingual(
+                uiCopy(language).reviewMemoryOnly,
+                "Review is using in-page memory because the database is unavailable.",
+              ),
+            );
           }
         }
       } catch (caught) {
         if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : "Could not load missed questions.");
+          setError(
+            isTimeoutError(caught)
+              ? "The request took too long. Please try again."
+              : caught instanceof Error
+                ? caught.message
+                : "Could not load missed questions.",
+          );
         }
       } finally {
         if (!cancelled) {
@@ -137,7 +141,7 @@ export function ReviewMissed({
     return () => {
       cancelled = true;
     };
-  }, [userId, onProgressWarning, refreshKey]);
+  }, [userId, onProgressWarning, refreshKey, language]);
 
   async function onCheck(item: MissedQuestion) {
     const id = Number(item.id);
@@ -159,13 +163,14 @@ export function ReviewMissed({
       if (!answer) {
         return;
       }
-      const response = await fetch("/api/grade", {
+      const response = await clientFetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: item.question,
           expected: item.expected_answer,
           answer,
+          language: missedLanguage(item),
         }),
       });
       if (!response.ok) {
@@ -173,14 +178,14 @@ export function ReviewMissed({
       }
       const data = (await response.json()) as GradeResponse;
       if (data.verdict === "correct") {
-        const fixResponse = await fetch("/api/missed", {
+        const fixResponse = await clientFetch("/api/missed", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "fix", user_id: userId, id: Number(id) }),
         });
         const fixData = (await fixResponse.json()) as { stored?: boolean };
         if (!fixResponse.ok || fixData.stored === false) {
-          onProgressWarning("सुधार इस पृष्ठ पर रखा गया। The fixed mark could not be saved to the database.");
+          onProgressWarning(bilingual(copy.fixedNotSaved, "The fixed mark could not be saved to the database."));
         } else {
           onProgressWarning("");
         }
@@ -196,7 +201,13 @@ export function ReviewMissed({
         setNotes((current) => ({ ...current, [id]: data.verdict }));
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not check the answer.");
+      setError(
+        isTimeoutError(caught)
+          ? "The request took too long. Please try again."
+          : caught instanceof Error
+            ? caught.message
+            : "Could not check the answer.",
+      );
     } finally {
       setBusyId(null);
     }
@@ -216,7 +227,7 @@ export function ReviewMissed({
             <p className="meta">{item.book}</p>
             <p className="quiz-question">{item.question}</p>
             <label className="quiz-label" htmlFor={`review-answer-${id}`}>
-              आपका उत्तर
+              {uiCopy(missedLanguage(item)).yourAnswer}
             </label>
             <div className="answer-row">
               <input
@@ -250,7 +261,9 @@ export function ReviewMissed({
             </div>
             {verdict ? (
               <p className={verdictClass(verdict)}>
-                {verdict === "correct" ? REVIEW_FIXED_MESSAGE : verdictLabel(verdict)}
+                {verdict === "correct"
+                  ? uiCopy(missedLanguage(item)).reviewFixed
+                  : verdictCopy(missedLanguage(item), verdict)}
               </p>
             ) : null}
             <button

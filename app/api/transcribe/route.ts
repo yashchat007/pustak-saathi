@@ -21,12 +21,12 @@ export async function POST(request: Request): Promise<Response> {
   try {
     form = await request.formData();
   } catch {
-    return jsonError("रिकॉर्डिंग नहीं पढ़ी जा सकी। Could not read the audio upload.", 400);
+    return jsonError("Could not read the audio upload.", 400);
   }
 
   const file = form.get("file");
   if (!(file instanceof File)) {
-    return jsonError("ऑडियो फ़ाइल चाहिए। An audio file is required.", 400);
+    return jsonError("An audio file is required.", 400);
   }
 
   const mimeType = normalizeAudioMime(file.type || "application/octet-stream");

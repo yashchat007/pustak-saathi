@@ -17,15 +17,12 @@ import type {
   TranslateResponse,
   TtsResponse,
 } from "@/lib/contracts";
+import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import { sha256PrefixFromText } from "@/lib/hash";
 import {
-  EMPTY_PDF_TEXT,
   extractPdfText,
   hashPdfFile,
-  PDF_READ_ERROR,
-  PDF_TOO_BIG,
   pdfFitsSizeLimit,
-  SCANNED_PDF_TOO_BIG,
   scannedPdfFitsLimits,
 } from "@/lib/pdf-client";
 import {
@@ -33,7 +30,6 @@ import {
   fallbackExtractedText,
   groupCombineBatches,
   joinSummaries,
-  LONG_BOOK_ASK_CHARS,
   MAX_BOOK_CHARS,
   MAX_SUMMARIZE_CHARS,
   normalizePageMarkers,
@@ -44,11 +40,14 @@ import {
   OUTPUT_LANGUAGE_IDS,
   OUTPUT_LANGUAGES,
   outputLanguage,
+  parseDocLanguage,
   parseOutputLanguage,
   summaryButtonLabel,
   summaryHeading,
+  type DocLanguageCode,
   type OutputLanguageId,
 } from "@/lib/languages";
+import { bilingual, uiCopy } from "@/lib/ui-copy";
 import { getAnonymousUserId } from "@/lib/user-id";
 
 type Status = {
@@ -56,12 +55,12 @@ type Status = {
   message: string;
 };
 
-async function readError(response: Response): Promise<string> {
+async function readError(response: Response, fallback = "Something went wrong."): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "कुछ गलत हो गया। Something went wrong.";
+    return data.error ?? fallback;
   } catch {
-    return "कुछ गलत हो गया। Something went wrong.";
+    return fallback;
   }
 }
 
@@ -73,7 +72,7 @@ async function summarizeChunk(options: {
   final: boolean;
   language: OutputLanguageId;
 }): Promise<string> {
-  const response = await fetch("/api/summarize", {
+  const response = await clientFetch("/api/summarize", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(options),
@@ -104,14 +103,29 @@ export function HomeApp() {
   const [showEnglish, setShowEnglish] = useState(false);
   const [translateStatus, setTranslateStatus] = useState<Status>({ kind: "idle", message: "" });
   const [reviewTick, setReviewTick] = useState(0);
-  const [bookLanguage, setBookLanguage] = useState<"hi-IN" | "en-IN">("hi-IN");
-  const [pdfChosen, setPdfChosen] = useState(false);
+  const [bookLanguage, setBookLanguage] = useState<DocLanguageCode>("hi-IN");
+  const [quizLanguage, setQuizLanguage] = useState<OutputLanguageId | null>(null);
   const [outputLanguageId, setOutputLanguageId] = useState<OutputLanguageId>(DEFAULT_OUTPUT_LANGUAGE);
   const [audioFailed, setAudioFailed] = useState(false);
   const [quizFailed, setQuizFailed] = useState(false);
   const requestGen = useRef(0);
   const busy = status.kind === "working" || translateStatus.kind === "working";
   const chosenLanguage = outputLanguage(outputLanguageId);
+  const copy = uiCopy(outputLanguageId);
+
+  function clearQuiz() {
+    setQuestions(null);
+    setQuizLanguage(null);
+  }
+
+  function replaceQuiz(next: QuizQuestion[] | null | undefined, language: OutputLanguageId) {
+    if (next && next.length > 0) {
+      setQuestions(next);
+      setQuizLanguage(language);
+      return;
+    }
+    clearQuiz();
+  }
 
   function beginRequest(): number {
     requestGen.current += 1;
@@ -132,7 +146,7 @@ export function HomeApp() {
 
   useEffect(() => {
     let cancelled = false;
-    void fetch("/samples/manifest.json")
+    void clientFetch("/samples/manifest.json")
       .then((response) => response.json())
       .then((data: { samples?: SampleBook[] }) => {
         if (!cancelled) {
@@ -154,7 +168,7 @@ export function HomeApp() {
   function resetBookState() {
     setSummary("");
     setAudio(null);
-    setQuestions(null);
+    clearQuiz();
     setChapterNote("");
     setBookText("");
     setTextLength(undefined);
@@ -165,25 +179,13 @@ export function HomeApp() {
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setProgressWarning("");
-    setPdfChosen(false);
     setAudioFailed(false);
     setQuizFailed(false);
   }
 
-  useEffect(() => {
-    if (!fileHash || bookText.length <= LONG_BOOK_ASK_CHARS) {
-      return;
-    }
-    void fetch("/api/prepare-ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileHash, text: bookText }),
-    }).catch(() => undefined);
-  }, [fileHash, bookText]);
-
-  async function saveExtractedText(hash: string, text: string, language?: "hi-IN" | "en-IN") {
+  async function saveExtractedText(hash: string, text: string, language?: string) {
     try {
-      await fetch("/api/book-cache", {
+      await clientFetch("/api/book-cache", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hash, extractedText: text, language }),
@@ -198,7 +200,7 @@ export function HomeApp() {
     language: OutputLanguageId = outputLanguageId,
   ): Promise<BookCacheResponse | null> {
     try {
-      const cacheResponse = await fetch(
+      const cacheResponse = await clientFetch(
         `/api/book-cache?hash=${encodeURIComponent(hash)}&lang=${encodeURIComponent(language)}`,
       );
       if (!cacheResponse.ok) {
@@ -210,22 +212,26 @@ export function HomeApp() {
     }
   }
 
-  function applyCachedBook(cached: BookCacheResponse) {
+  function applyCachedBook(cached: BookCacheResponse, language: OutputLanguageId = outputLanguageId) {
     if (cached.extractedText) {
       setBookText(cached.extractedText);
       setTextLength(cached.extractedText.length);
     }
     if (cached.summary) {
       setSummary(cached.summary);
+    } else {
+      setSummary("");
     }
     if (cached.summaryEn) {
       setEnglishSummary(cached.summaryEn);
+    } else {
+      setEnglishSummary("");
     }
-    if (cached.questions) {
-      setQuestions(cached.questions);
-    }
+    replaceQuiz(cached.questions, language);
     if (cached.audioParts > 0 && cached.audioHash) {
       setAudio({ hash: cached.audioHash, parts: cached.audioParts, cached: true });
+    } else {
+      setAudio(null);
     }
   }
 
@@ -239,7 +245,7 @@ export function HomeApp() {
     if (!requestIsCurrent(gen)) {
       return;
     }
-    applyCachedBook(cached);
+    applyCachedBook(cached, language);
     if (!cached.summary) {
       return;
     }
@@ -273,7 +279,7 @@ export function HomeApp() {
     form.append("file", file, file.name || "book.pdf");
     form.append("pageCount", String(pageCount));
     form.append("language", bookLanguage);
-    const startResponse = await fetch("/api/doc", { method: "POST", body: form });
+    const startResponse = await clientFetch("/api/doc", { method: "POST", body: form });
     if (!startResponse.ok) {
       throw new Error(await readError(startResponse));
     }
@@ -290,8 +296,8 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         throw new Error("Could not read the scanned PDF.");
       }
-      const statusResponse = await fetch(
-        `/api/doc/status?job_id=${encodeURIComponent(started.job_id)}&hash=${encodeURIComponent(hash)}`,
+      const statusResponse = await clientFetch(
+        `/api/doc/status?job_id=${encodeURIComponent(started.job_id)}&hash=${encodeURIComponent(hash)}&language=${encodeURIComponent(bookLanguage)}`,
       );
       const statusBody = (await statusResponse.json()) as DocStatusResponse & { error?: string };
       if (!statusResponse.ok) {
@@ -312,17 +318,19 @@ export function HomeApp() {
   async function onFile(file: File) {
     resetBookState();
     const gen = beginRequest();
-    setPdfChosen(true);
     setFileName(file.name);
     setStatus({ kind: "working", message: "Reading the PDF in your browser..." });
 
     try {
       if (file.size <= 0) {
-        setStatus({ kind: "error", message: EMPTY_PDF_TEXT });
+        setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
         return;
       }
       if (!pdfFitsSizeLimit(file)) {
-        setStatus({ kind: "error", message: PDF_TOO_BIG });
+        setStatus({
+          kind: "error",
+          message: bilingual(copy.pdfTooBig, "This PDF is too big to read (limit about 25 MB). Please upload a smaller part of the book, or try a sample book."),
+        });
         return;
       }
       const hashed = await hashPdfFile(file);
@@ -341,6 +349,7 @@ export function HomeApp() {
           cached.extractedText
             ? { ...cached, extractedText: normalizePageMarkers(cached.extractedText) }
             : cached,
+          outputLanguageId,
         );
         if (!cached.extractedText) {
           const extracted = await extractPdfText(file, hashed);
@@ -366,7 +375,7 @@ export function HomeApp() {
             return;
           }
           if (!bookTextValue.trim()) {
-            setStatus({ kind: "error", message: EMPTY_PDF_TEXT });
+            setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
             return;
           }
           if (bookTextValue) {
@@ -384,7 +393,7 @@ export function HomeApp() {
         if (savedText.length > MAX_BOOK_CHARS) {
           setStatus({
             kind: "error",
-            message: "यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.",
+            message: bilingual(copy.bookTooLong, "This book is too long for the current limit. Please upload a shorter PDF."),
           });
           return;
         }
@@ -407,7 +416,13 @@ export function HomeApp() {
         if (!scannedPdfFitsLimits(file, extracted.pageCount)) {
           const fallback = fallbackExtractedText(extracted.text);
           if (!fallback) {
-            setStatus({ kind: "error", message: SCANNED_PDF_TOO_BIG });
+            setStatus({
+              kind: "error",
+              message: bilingual(
+                copy.scannedPdfTooBig,
+                "This scanned PDF is too big to read (limit about 4 MB and 20 pages). Please upload a smaller part of the book, or try a sample book.",
+              ),
+            });
             return;
           }
           bookTextValue = fallback;
@@ -431,13 +446,13 @@ export function HomeApp() {
         return;
       }
       if (!bookTextValue.trim()) {
-        setStatus({ kind: "error", message: EMPTY_PDF_TEXT });
+        setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
         return;
       }
       if (bookTextValue.length > MAX_BOOK_CHARS) {
         setStatus({
           kind: "error",
-          message: "यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.",
+          message: bilingual(copy.bookTooLong, "This book is too long for the current limit. Please upload a shorter PDF."),
         });
         return;
       }
@@ -452,7 +467,11 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
-      const message = error instanceof Error && error.message ? error.message : PDF_READ_ERROR;
+      const message = isTimeoutError(error)
+        ? "The request took too long. Please try again."
+        : error instanceof Error && error.message
+          ? error.message
+          : bilingual(copy.pdfReadError, "Could not read this PDF.");
       setStatus({ kind: "error", message });
     }
   }
@@ -469,7 +488,7 @@ export function HomeApp() {
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setAudio(null);
-    setQuestions(null);
+    clearQuiz();
     setChapterNote("");
     setAudioFailed(false);
     setQuizFailed(false);
@@ -482,16 +501,7 @@ export function HomeApp() {
       }
       if (cached) {
         if (cached.summary) {
-          setSummary(cached.summary);
-          if (cached.summaryEn) {
-            setEnglishSummary(cached.summaryEn);
-          }
-          if (cached.questions) {
-            setQuestions(cached.questions);
-          }
-          if (cached.audioParts > 0 && cached.audioHash) {
-            setAudio({ hash: cached.audioHash, parts: cached.audioParts, cached: true });
-          }
+          applyCachedBook(cached, language);
 
           if (cached.questions) {
             setStatus({
@@ -591,7 +601,7 @@ export function HomeApp() {
             }
           }
           if (nextLevel.length >= level.length) {
-            throw new Error("सारांश नहीं लिखा जा सका। Could not write the summary.");
+            throw new Error(bilingual(copy.couldNotWriteSummary, "Could not write the summary."));
           }
           level = nextLevel.filter((part) => part.trim().length > 0);
         }
@@ -613,7 +623,11 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
-      const message = error instanceof Error ? error.message : "सारांश नहीं लिखा जा सका। Could not write the summary.";
+      const message = isTimeoutError(error)
+        ? "The request took too long. Please try again."
+        : error instanceof Error
+          ? error.message
+          : bilingual(copy.couldNotWriteSummary, "Could not write the summary.");
       setStatus({ kind: "error", message });
     }
   }
@@ -636,7 +650,7 @@ export function HomeApp() {
     const gen = requestGen.current;
     setTranslateStatus({ kind: "working", message: "Translating the summary into English..." });
     try {
-      const response = await fetch("/api/translate", {
+      const response = await clientFetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: summary, fileHash, language: outputLanguageId }),
@@ -658,8 +672,11 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
-      const message =
-        error instanceof Error ? error.message : "Could not translate the summary into English.";
+      const message = isTimeoutError(error)
+        ? "The request took too long. Please try again."
+        : error instanceof Error
+          ? error.message
+          : "Could not translate the summary into English.";
       setTranslateStatus({ kind: "error", message });
     }
   }
@@ -680,7 +697,7 @@ export function HomeApp() {
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setAudio(null);
-    setQuestions(null);
+    clearQuiz();
     setChapterNote("");
     setAudioFailed(false);
     setQuizFailed(false);
@@ -713,12 +730,50 @@ export function HomeApp() {
       kind: "working",
       message: `Making the ${chosenLanguage.englishName} audio...`,
     });
-    await finishSummary(summary, fileHash, fileName, {
-      skipQuiz: true,
-      skipAudio: false,
-      language: outputLanguageId,
-      gen,
-    });
+    try {
+      const response = await clientFetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: summary,
+          fileHash,
+          title: fileName,
+          language: outputLanguageId,
+        }),
+      });
+      if (!requestIsCurrent(gen)) {
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(await readError(response, bilingual(copy.couldNotMakeAudio, "Could not make the audio.")));
+      }
+      const tts = (await response.json()) as TtsResponse;
+      if (!requestIsCurrent(gen)) {
+        return;
+      }
+      setAudio(tts);
+      setAudioFailed(false);
+      setStatus({
+        kind: "ok",
+        message: questions && quizLanguage === outputLanguageId
+          ? "Summary, audio, and quiz are ready."
+          : "Summary and audio are ready.",
+      });
+    } catch (error) {
+      if (!requestIsCurrent(gen)) {
+        return;
+      }
+      setAudioFailed(true);
+      const audioError = isTimeoutError(error)
+        ? "The request took too long. Please try again."
+        : error instanceof Error
+          ? error.message
+          : bilingual(copy.couldNotMakeAudio, "Could not make the audio.");
+      setStatus({
+        kind: "ok",
+        message: `${copy.summaryReady} Audio could not be made: ${audioError}`,
+      });
+    }
   }
 
   async function onRetryAudio() {
@@ -749,22 +804,22 @@ export function HomeApp() {
     setFileName(sample.title);
     setStatus({ kind: "working", message: "Loading the sample book..." });
     try {
-      const response = await fetch(sample.file);
+      const response = await clientFetch(sample.file);
       if (!requestIsCurrent(gen)) {
         return;
       }
       if (!response.ok) {
-        throw new Error("नमूना किताब नहीं खुल सकी। Could not load the sample book.");
+        throw new Error(bilingual(copy.couldNotLoadSample, "Could not load the sample book."));
       }
       const text = normalizePageMarkers((await response.text()).trim());
       if (!requestIsCurrent(gen)) {
         return;
       }
       if (!text) {
-        throw new Error("नमूना किताब खाली है। The sample book is empty.");
+        throw new Error(bilingual(copy.sampleEmpty, "The sample book is empty."));
       }
       if (text.length > MAX_BOOK_CHARS) {
-        throw new Error("यह किताब मौजूदा सीमा से लंबी है। This book is too long for the current limit. Please upload a shorter PDF.");
+        throw new Error(bilingual(copy.bookTooLong, "This book is too long for the current limit. Please upload a shorter PDF."));
       }
       const hash = await sha256PrefixFromText(text);
       if (!requestIsCurrent(gen)) {
@@ -790,7 +845,11 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
-      const message = error instanceof Error ? error.message : "नमूना किताब नहीं चल सकी। Could not start the sample book.";
+      const message = isTimeoutError(error)
+        ? "The request took too long. Please try again."
+        : error instanceof Error
+          ? error.message
+          : bilingual(copy.couldNotStartSample, "Could not start the sample book.");
       setStatus({ kind: "error", message });
     }
   }
@@ -812,7 +871,7 @@ export function HomeApp() {
     const skipAudio = options?.skipAudio !== false;
     const quizPromise = options?.skipQuiz
       ? Promise.resolve(null)
-      : fetch("/api/quiz", {
+      : clientFetch("/api/quiz", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -825,7 +884,7 @@ export function HomeApp() {
 
     const ttsPromise = skipAudio
       ? Promise.resolve(null)
-      : fetch("/api/tts", {
+      : clientFetch("/api/tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -851,16 +910,16 @@ export function HomeApp() {
             if (!requestIsCurrent(gen)) {
               return;
             }
-            setQuestions(quiz.questions);
+            replaceQuiz(quiz.questions, language);
             setQuizFailed(false);
           } else {
             quizError = await readError(quizResponse);
           }
         } catch {
-          quizError = "क्विज़ नहीं खुल सकी। Could not load the quiz.";
+          quizError = bilingual(copy.couldNotLoadQuiz, "Could not load the quiz.");
         }
       } else {
-        quizError = "क्विज़ नहीं खुल सकी। Could not load the quiz.";
+        quizError = bilingual(copy.couldNotLoadQuiz, "Could not load the quiz.");
       }
       if (!requestIsCurrent(gen)) {
         return;
@@ -884,10 +943,10 @@ export function HomeApp() {
             setAudioFailed(false);
           }
         } catch {
-          audioError = "ऑडियो नहीं बन सका। Could not make the audio.";
+          audioError = bilingual(copy.couldNotMakeAudio, "Could not make the audio.");
         }
       } else {
-        audioError = "ऑडियो नहीं बन सका। Could not make the audio.";
+        audioError = bilingual(copy.couldNotMakeAudio, "Could not make the audio.");
       }
       if (!requestIsCurrent(gen)) {
         return;
@@ -903,8 +962,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizStillMissing
-          ? `सारांश तैयार है। Audio could not be made: Please retry audio. Quiz could not be made: ${quizError || "Please retry quiz."}`
-          : "सारांश तैयार है। Audio could not be made: Please retry audio.",
+          ? `${copy.summaryReady} Audio could not be made: Please retry audio. Quiz could not be made: ${quizError || "Please retry quiz."}`
+          : `${copy.summaryReady} Audio could not be made: Please retry audio.`,
       });
       return;
     }
@@ -913,8 +972,8 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizStillMissing
-          ? `सारांश तैयार है। Audio could not be made: ${audioError || "Please retry audio."} Quiz could not be made: ${quizError || "Please retry quiz."}`
-          : `सारांश तैयार है। Audio could not be made: ${audioError || "Please retry audio."}`,
+          ? `${copy.summaryReady} Audio could not be made: ${audioError || "Please retry audio."} Quiz could not be made: ${quizError || "Please retry quiz."}`
+          : `${copy.summaryReady} Audio could not be made: ${audioError || "Please retry audio."}`,
       });
       return;
     }
@@ -923,7 +982,7 @@ export function HomeApp() {
       setStatus({
         kind: "ok",
         message: quizStillMissing
-          ? `सारांश और ऑडियो तैयार हैं। Quiz could not be made: ${quizError || "Please retry quiz."}`
+          ? `${copy.summaryAndAudioReady} Quiz could not be made: ${quizError || "Please retry quiz."}`
           : "Summary, audio, and quiz are ready.",
       });
       return;
@@ -932,7 +991,7 @@ export function HomeApp() {
     setStatus({
       kind: "ok",
       message: quizStillMissing
-        ? `सारांश तैयार है। Quiz could not be made: ${quizError || "Please retry quiz."}`
+        ? `${copy.summaryReady} Quiz could not be made: ${quizError || "Please retry quiz."}`
         : audioReady
           ? "Summary, audio, and quiz are ready."
           : "Summary and quiz are ready. Press Listen to hear the summary.",
@@ -952,7 +1011,7 @@ export function HomeApp() {
 
       <section className="card stack">
         <label className="language-choice">
-          उत्तर की भाषा
+          {copy.outputLanguage}
           <span>Summary, audio, quiz, and answers</span>
           <select
             value={outputLanguageId}
@@ -967,20 +1026,22 @@ export function HomeApp() {
           </select>
         </label>
 
-        {pdfChosen ? (
         <label className="language-choice">
-          स्कैन की गई PDF की भाषा
+          {copy.scannedPdfLanguage}
           <span>Scanned PDF language</span>
           <select
             value={bookLanguage}
             disabled={busy}
-            onChange={(event) => setBookLanguage(event.target.value === "en-IN" ? "en-IN" : "hi-IN")}
+            onChange={(event) => setBookLanguage(parseDocLanguage(event.target.value))}
           >
-            <option value="hi-IN">Hindi</option>
             <option value="en-IN">English</option>
+            {OUTPUT_LANGUAGE_IDS.map((id) => (
+              <option key={id} value={OUTPUT_LANGUAGES[id].docCode}>
+                {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
+              </option>
+            ))}
           </select>
         </label>
-        ) : null}
 
         <UploadBox disabled={busy} fileName={fileName} onFile={onFile} />
 
@@ -1089,7 +1150,7 @@ export function HomeApp() {
           />
         ) : null}
 
-        {questions && fileName && userId ? (
+        {summary && questions && quizLanguage === outputLanguageId && fileName && userId ? (
           <QuizCard
             key={`${fileHash ?? "quiz"}-${outputLanguageId}`}
             questions={questions}

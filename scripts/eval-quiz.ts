@@ -1,8 +1,14 @@
-/**
- * Stage 1 stub. The 30 grading cases will run from here in a later stage.
- */
+import { runOfflineQuizEval } from "../lib/eval-quiz";
+
 async function main(): Promise<void> {
-  console.log("Quiz evaluation is not implemented yet.");
+  const result = await runOfflineQuizEval();
+  console.log(`Offline quiz eval: ${result.passed}/${result.total} passed.`);
+  if (result.failed.length > 0) {
+    for (const item of result.failed) {
+      console.log(`Case ${item.id}: expected ${item.expected}, got ${item.actual}`);
+    }
+    process.exitCode = 1;
+  }
 }
 
 void main();

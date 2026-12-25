@@ -252,7 +252,7 @@ describe("final audit client guards", () => {
     const player = await readFile(new URL("../components/AudioPlayer.tsx", import.meta.url), "utf8");
     const pkg = await readFile(new URL("../package.json", import.meta.url), "utf8");
     assert.match(home, /pdfFitsSizeLimit/);
-    assert.match(home, /EMPTY_PDF_TEXT/);
+    assert.match(home, /copy\.emptyPdf/);
     assert.match(review, /review-answer-/);
     assert.match(mic, /aria-label=/);
     assert.match(player, /aria-label=/);

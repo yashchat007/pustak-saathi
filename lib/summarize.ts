@@ -8,7 +8,14 @@ import {
 } from "./cache";
 import type { SummarizeRequest, SummarizeResponse } from "./contracts";
 import { sha256PrefixFromText } from "./hash";
-import { DEFAULT_OUTPUT_LANGUAGE, outputLanguage, parseOutputLanguage } from "./languages";
+import {
+  DEFAULT_OUTPUT_LANGUAGE,
+  annaExample,
+  languageUsesDevanagari,
+  outputLanguage,
+  parseOutputLanguage,
+  summaryHasUnexpectedDevanagari,
+} from "./languages";
 import {
   getMemoryChunkSummary,
   getMemoryLangSummary,
@@ -20,6 +27,23 @@ import {
 import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 
+function scriptGuidance(language: string): string {
+  const lang = outputLanguage(language);
+  const id = parseOutputLanguage(language);
+  if (languageUsesDevanagari(id) && id === "hi") {
+    return "Use the source wording for key objects and amounts. Do not swap similar-looking words.";
+  }
+  const scriptRule = languageUsesDevanagari(id)
+    ? `Write every word in ${lang.nativeName} using Devanagari.`
+    : `Write the entire summary in ${lang.nativeName} script only. Never mix in Devanagari characters.`;
+  return [
+    scriptRule,
+    "Transliterate or briefly explain money units, personal names, and culture terms in the target script.",
+    `For example, the Hindi coin दो आने (two annas) must appear as ${annaExample(id)}, never as a look-alike word such as nails, and never with leftover Devanagari letters.`,
+    "Keep the meaning of key objects and amounts. Do not copy Hindi spellings into another script.",
+  ].join(" ");
+}
+
 function chunkSystem(language: string): string {
   const lang = outputLanguage(language);
   return [
@@ -27,7 +51,7 @@ function chunkSystem(language: string): string {
     "Keep it faithful to the source. Do not add a title or commentary.",
     "Cover the main events in order, including the turning point and how the passage ends.",
     "Name who does each important action. Do not mix up speakers.",
-    "Use the source wording for key objects and amounts. Do not swap similar-looking words.",
+    scriptGuidance(language),
     "Use at most about 180 words.",
   ].join(" ");
 }
@@ -39,7 +63,27 @@ function combineSystem(language: string): string {
     "Keep the core plot, the turning point, and the ending.",
     "Keep who did what. Remove repetition. Stay within about 2,000 to 2,500 characters.",
     "If the source is a story, do not leave out the climax or the last scene.",
+    scriptGuidance(language),
   ].join(" ");
+}
+
+async function writeSummary(system: string, user: string, maxTokens: number, language: string): Promise<string> {
+  const summary = await createHindiChatCompletion({
+    system,
+    user,
+    maxTokens,
+    errorMessage: "Could not write the summary.",
+  });
+  const id = parseOutputLanguage(language);
+  if (!summaryHasUnexpectedDevanagari(summary, id)) {
+    return summary;
+  }
+  return createHindiChatCompletion({
+    system: `${system} The previous draft mixed Devanagari characters. Rewrite the entire summary in ${outputLanguage(id).nativeName} script only, with no Devanagari letters.`,
+    user,
+    maxTokens,
+    errorMessage: "Could not write the summary.",
+  });
 }
 
 export async function chunkSummaryKey(text: string, languageRaw?: string): Promise<string> {
@@ -97,12 +141,12 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
       return again;
     }
 
-    const summary = await createHindiChatCompletion({
-      system: request.mode === "combine" ? combineSystem(language) : chunkSystem(language),
-      user: request.text,
-      maxTokens: request.mode === "combine" ? 1500 : 500,
-      errorMessage: "Could not write the summary.",
-    });
+    const summary = await writeSummary(
+      request.mode === "combine" ? combineSystem(language) : chunkSystem(language),
+      request.text,
+      request.mode === "combine" ? 1500 : 500,
+      language,
+    );
 
     await saveChunkSummary(chunkHash, summary);
     saveMemoryChunkSummary(chunkHash, summary);

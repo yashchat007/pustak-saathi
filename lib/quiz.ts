@@ -5,6 +5,7 @@ import {
   languageHasScript,
   outputLanguage,
   parseOutputLanguage,
+  summaryHasUnexpectedDevanagari,
   type OutputLanguageId,
 } from "./languages";
 import {
@@ -24,6 +25,8 @@ function quizSystem(language: OutputLanguageId): string {
     'Return JSON only, with this shape: {"questions":[{"question":"...","expected_answer":"..."}]}.',
     `Each expected_answer must be a short ${lang.englishName} answer.`,
     "Ask about the main plot, who did what, and the ending.",
+    `Write every question and answer in ${lang.nativeName} script only.`,
+    "Transliterate names, money units, and culture terms into that script. Do not mix in Devanagari unless the language itself uses Devanagari.",
     "Do not add extra keys or commentary.",
   ].join(" ");
 }
@@ -47,6 +50,12 @@ function readQuestion(value: unknown, language: OutputLanguageId): QuizQuestion 
     return null;
   }
   if (!languageHasScript(question, language) || !languageHasScript(expected, language)) {
+    return null;
+  }
+  if (
+    summaryHasUnexpectedDevanagari(question, language) ||
+    summaryHasUnexpectedDevanagari(expected, language)
+  ) {
     return null;
   }
   return { question, expected_answer: expected };

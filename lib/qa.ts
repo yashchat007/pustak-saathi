@@ -8,7 +8,7 @@ import {
   loadOrCreateChunkEmbeddings,
   rankChunksByEmbedding,
 } from "./embeddings";
-import { outputLanguage, parseOutputLanguage } from "./languages";
+import { outputLanguage, parseOutputLanguage, summaryHasUnexpectedDevanagari } from "./languages";
 import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 import { LONG_BOOK_ASK_CHARS, safeJsonParse } from "./text-utils";
@@ -289,6 +289,7 @@ function shortSystem(languageRaw?: string): string {
     `Write the answer in short ${lang.englishName} (${lang.nativeName}), using the native script.`,
     "quote must be an exact source quote from the book.",
     `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    `Write the answer in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
     "Do not invent facts.",
   ].join(" ");
 }
@@ -306,6 +307,7 @@ function explainSystem(languageRaw?: string, retry = false): string {
       : "",
     "quote must be an exact source quote from the book.",
     `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    `Write the explanation in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
     "Do not invent facts.",
   ]
     .filter(Boolean)
@@ -445,6 +447,9 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
 
     let parsed = await completeAsk(request, language, mode, context, false);
     if (mode === "explain" && !isLongerExplanation(parsed.answer, request.previousAnswer)) {
+      parsed = await completeAsk(request, language, mode, context, true);
+    }
+    if (summaryHasUnexpectedDevanagari(parsed.answer, language)) {
       parsed = await completeAsk(request, language, mode, context, true);
     }
 
