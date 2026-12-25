@@ -101,8 +101,8 @@ describe("quiz UI pipeline", () => {
       const copy = uiCopy(id);
       assert.ok(copy.yourAnswer.length > 0);
       assert.ok(copy.askTheBook.length > 0);
-      assert.match(verdictCopy(id, "correct"), /Correct/);
-      assert.match(verdictCopy(id, "wrong"), /Wrong/);
+      assert.doesNotMatch(verdictCopy(id, "correct"), /Correct/);
+      assert.doesNotMatch(verdictCopy(id, "wrong"), /Wrong/);
       if (id !== "hi") {
         assert.notEqual(copy.yourAnswer, uiCopy("hi").yourAnswer);
         assert.notEqual(copy.askTheBook, uiCopy("hi").askTheBook);

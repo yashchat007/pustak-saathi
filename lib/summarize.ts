@@ -6,6 +6,7 @@ import {
   saveLangSummary,
   saveSummary,
 } from "./cache";
+import { cleanUserFacingText, rewriteInstruction } from "./script-clean";
 import type { SummarizeRequest, SummarizeResponse } from "./contracts";
 import { sha256PrefixFromText } from "./hash";
 import {
@@ -18,11 +19,14 @@ import {
 } from "./languages";
 import {
   getMemoryChunkSummary,
+  getMemoryExtractedText,
   getMemoryLangSummary,
   getMemorySummary,
+  getMemoryTitle,
   saveMemoryChunkSummary,
   saveMemoryLangSummary,
   saveMemorySummary,
+  saveMemoryTitle,
 } from "./memory-cache";
 import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
@@ -31,7 +35,7 @@ function scriptGuidance(language: string): string {
   const lang = outputLanguage(language);
   const id = parseOutputLanguage(language);
   if (languageUsesDevanagari(id) && id === "hi") {
-    return "Use the source wording for key objects and amounts. Do not swap similar-looking words.";
+    return "Use the source wording for key objects and amounts. Do not swap similar-looking words. Do not leave English words in the summary. Translate or transliterate every English word into Hindi.";
   }
   const scriptRule = languageUsesDevanagari(id)
     ? `Write every word in ${lang.nativeName} using Devanagari.`
@@ -68,12 +72,33 @@ function combineSystem(language: string): string {
   ].join(" ");
 }
 
+async function allowlistSource(
+  fileHash: string | undefined,
+  fallbackText: string,
+  title?: string,
+): Promise<{ sourceText: string; title: string }> {
+  const cached = fileHash ? await getCachedBook(fileHash) : null;
+  const extracted = cached?.extracted_text?.trim() || (fileHash ? getMemoryExtractedText(fileHash) : null) || "";
+  const savedTitle = cached?.title?.trim() || (fileHash ? getMemoryTitle(fileHash) : null) || "";
+  return {
+    sourceText: extracted || fallbackText,
+    title: title?.trim() || savedTitle,
+  };
+}
+
+function rememberTitle(fileHash: string | undefined, title?: string): void {
+  if (fileHash && title?.trim()) {
+    saveMemoryTitle(fileHash, title);
+  }
+}
+
 async function writeSummary(
   system: string,
   user: string,
   maxTokens: number,
   language: string,
-  title?: string,
+  sourceText: string,
+  title: string,
 ): Promise<string> {
   const summary = await createHindiChatCompletion({
     system,
@@ -82,21 +107,37 @@ async function writeSummary(
     errorMessage: "Could not write the summary.",
   });
   const id = parseOutputLanguage(language);
-  if (!summaryNeedsRewrite(summary, id, user, title ?? "")) {
+  if (!summaryNeedsRewrite(summary, id, sourceText, title)) {
     return summary;
   }
   const rewritten = await createHindiChatCompletion({
-    system: `${system} The previous draft mixed the wrong script or left English words. Rewrite the entire summary in ${outputLanguage(id).nativeName} script only, with no Devanagari letters and no English words.`,
+    system: `${system} ${rewriteInstruction(summary, id, sourceText, title)}`,
     user,
     maxTokens,
     errorMessage: "Could not write the summary.",
   });
-  return rewritten;
+  if (!summaryNeedsRewrite(rewritten, id, sourceText, title)) {
+    return rewritten;
+  }
+  return cleanUserFacingText(rewritten, id, sourceText, title);
 }
 
 function usableCachedSummary(summary: string | null | undefined): string | null {
   const text = summary?.trim() ?? "";
   return text || null;
+}
+
+function presentCachedSummary(
+  summary: string,
+  language: string,
+  sourceText: string,
+  title: string,
+): string {
+  const id = parseOutputLanguage(language);
+  if (!summaryNeedsRewrite(summary, id, sourceText, title)) {
+    return summary;
+  }
+  return cleanUserFacingText(summary, id, sourceText, title);
 }
 
 export async function chunkSummaryKey(text: string, languageRaw?: string): Promise<string> {
@@ -109,6 +150,8 @@ export async function chunkSummaryKey(text: string, languageRaw?: string): Promi
 
 export async function readCachedSummary(request: SummarizeRequest): Promise<SummarizeResponse | null> {
   const language = parseOutputLanguage(request.language);
+  rememberTitle(request.fileHash, request.title);
+  const allow = await allowlistSource(request.fileHash, request.text, request.title);
 
   if (request.final && request.fileHash) {
     if (language === DEFAULT_OUTPUT_LANGUAGE) {
@@ -116,7 +159,10 @@ export async function readCachedSummary(request: SummarizeRequest): Promise<Summ
         (await getCachedBook(request.fileHash))?.summary_hi || getMemorySummary(request.fileHash),
       );
       if (cached) {
-        return { summary: cached, cached: true };
+        return {
+          summary: presentCachedSummary(cached, language, allow.sourceText, allow.title),
+          cached: true,
+        };
       }
     } else {
       const cached = usableCachedSummary(
@@ -124,7 +170,10 @@ export async function readCachedSummary(request: SummarizeRequest): Promise<Summ
           getMemoryLangSummary(request.fileHash, language),
       );
       if (cached) {
-        return { summary: cached, cached: true };
+        return {
+          summary: presentCachedSummary(cached, language, allow.sourceText, allow.title),
+          cached: true,
+        };
       }
     }
   }
@@ -134,7 +183,10 @@ export async function readCachedSummary(request: SummarizeRequest): Promise<Summ
     (await getCachedChunkSummary(chunkHash)) || getMemoryChunkSummary(chunkHash),
   );
   if (cachedChunk) {
-    return { summary: cachedChunk, cached: true };
+    return {
+      summary: presentCachedSummary(cachedChunk, language, allow.sourceText, allow.title),
+      cached: true,
+    };
   }
   return null;
 }
@@ -153,12 +205,15 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
       return again;
     }
 
+    rememberTitle(request.fileHash, request.title);
+    const allow = await allowlistSource(request.fileHash, request.text, request.title);
     const summary = await writeSummary(
       request.mode === "combine" ? combineSystem(language) : chunkSystem(language),
       request.text,
       request.mode === "combine" ? 1500 : 500,
       language,
-      request.title,
+      allow.sourceText,
+      allow.title,
     );
 
     await saveChunkSummary(chunkHash, summary);

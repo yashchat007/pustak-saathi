@@ -68,8 +68,8 @@ describe("mic start errors", () => {
   it("shows the permission message only for NotAllowedError", () => {
     const denied = new Error("denied");
     denied.name = "NotAllowedError";
-    assert.match(micStartErrorMessage(denied), /Microphone permission is needed/);
-    assert.match(micStartErrorMessage(new Error("device missing")), /Could not start the microphone/);
+    assert.equal(micStartErrorMessage(denied), "माइक की अनुमति नहीं मिली।");
+    assert.equal(micStartErrorMessage(new Error("device missing")), "माइक चालू नहीं हो सका।");
     assert.match(micStartErrorMessage(denied, "ta"), /ஒலிவாங்கி/);
   });
 });

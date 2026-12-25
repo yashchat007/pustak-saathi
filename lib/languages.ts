@@ -231,18 +231,80 @@ function isAcronym(word: string): boolean {
   return COMMON_ACRONYMS.has(word.toUpperCase()) || (/^[A-Z0-9]{2,}$/.test(word) && /[A-Z]/.test(word));
 }
 
-function isProperNounOrTitleWord(word: string): boolean {
-  return /^[A-Z]/.test(word);
+const COMMON_ENGLISH = new Set([
+  "a",
+  "an",
+  "the",
+  "and",
+  "or",
+  "but",
+  "if",
+  "of",
+  "to",
+  "in",
+  "on",
+  "at",
+  "by",
+  "for",
+  "with",
+  "from",
+  "as",
+  "is",
+  "was",
+  "are",
+  "were",
+  "be",
+  "been",
+  "this",
+  "that",
+  "these",
+  "those",
+  "it",
+  "its",
+  "he",
+  "she",
+  "they",
+  "we",
+  "you",
+  "his",
+  "her",
+  "their",
+  "not",
+  "no",
+  "yes",
+  "tame",
+  "tamed",
+]);
+
+function appearsOnlyAsName(sourceText: string, lower: string): boolean {
+  let sawName = false;
+  for (const word of latinTokens(sourceText)) {
+    if (word.toLowerCase() !== lower) {
+      continue;
+    }
+    if (isAcronym(word) || /^[A-Z]/.test(word)) {
+      sawName = true;
+      continue;
+    }
+    return false;
+  }
+  return sawName;
 }
 
 export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {
   const allow = new Set<string>();
-  for (const word of latinTokens(`${title}\n${sourceText}`)) {
-    if (word.length < 2) {
+  for (const word of latinTokens(title)) {
+    if (word.length >= 1) {
+      allow.add(word.toLowerCase());
+    }
+  }
+  for (const word of latinTokens(sourceText)) {
+    const lower = word.toLowerCase();
+    if (allow.has(lower) || COMMON_ENGLISH.has(lower)) {
       continue;
     }
-    if (isProperNounOrTitleWord(word) || isAcronym(word)) {
-      allow.add(word.toLowerCase());
+    if ((isAcronym(word) || /^[A-Z]/.test(word)) && appearsOnlyAsName(sourceText, lower)) {
+      allow.add(lower);
     }
   }
   return allow;
@@ -251,10 +313,10 @@ export function sourceNameAllowlist(sourceText = "", title = ""): Set<string> {
 export function leftoverEnglishWords(text: string, sourceText = "", title = ""): string[] {
   const allow = sourceNameAllowlist(sourceText, title);
   return latinTokens(text).filter((word) => {
-    if (word.length < 3) {
+    if (word.length < 2 && word.toLowerCase() !== "a") {
       return false;
     }
-    if (isAcronym(word) || isProperNounOrTitleWord(word)) {
+    if (isAcronym(word)) {
       return false;
     }
     if (allow.has(word.toLowerCase())) {

@@ -1,10 +1,19 @@
 import type { QuizQuestion } from "./contracts";
 import {
+  DEVANAGARI_SCRIPT,
   languageHasScript,
+  languageUsesDevanagari,
   parseOutputLanguage,
   summaryHasUnexpectedDevanagari,
   type OutputLanguageId,
 } from "./languages";
+
+function hasLanguageLetters(text: string, language: OutputLanguageId): boolean {
+  if (languageUsesDevanagari(language)) {
+    return DEVANAGARI_SCRIPT.test(text);
+  }
+  return languageHasScript(text, language);
+}
 import { safeJsonParse } from "./text-utils";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -25,7 +34,7 @@ function readQuestion(value: unknown, language: OutputLanguageId): QuizQuestion 
   if (!question || !expected) {
     return null;
   }
-  if (!languageHasScript(question, language) || !languageHasScript(expected, language)) {
+  if (!hasLanguageLetters(question, language) || !hasLanguageLetters(expected, language)) {
     return null;
   }
   if (
@@ -54,11 +63,17 @@ export function parseQuizValue(value: unknown, languageRaw?: string): QuizQuesti
   }
 
   const questions: QuizQuestion[] = [];
+  const seen = new Set<string>();
   for (const item of list) {
     const question = readQuestion(item, language);
     if (!question) {
       return null;
     }
+    const key = question.question.replace(/\s+/g, " ").trim().toLowerCase();
+    if (seen.has(key)) {
+      return null;
+    }
+    seen.add(key);
     questions.push(question);
   }
   return questions;

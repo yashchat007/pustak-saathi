@@ -3,11 +3,13 @@ import { getMemoryLangSummary, getMemorySummary } from "./memory-cache";
 import type { QuizQuestion, QuizRequest, QuizResponse } from "./contracts";
 import {
   DEFAULT_OUTPUT_LANGUAGE,
+  languageHasScript,
   outputLanguage,
   parseOutputLanguage,
   type OutputLanguageId,
 } from "./languages";
 import { parseQuizJson, parseQuizValue } from "./quiz-parse";
+import { cleanQuizQuestions } from "./script-clean";
 import {
   getMemoryLangQuiz,
   getMemoryQuiz,
@@ -50,7 +52,15 @@ async function generateQuizQuestions(
     });
     const questions = parseQuizJson(raw, language);
     if (questions) {
-      return questions;
+      const cleaned = cleanQuizQuestions(questions, language, summary, title ?? "");
+      if (
+        cleaned.every(
+          (question) =>
+            languageHasScript(question.question, language) && languageHasScript(question.expected_answer, language),
+        )
+      ) {
+        return cleaned;
+      }
     }
   }
 
@@ -64,7 +74,10 @@ export async function readCachedQuiz(request: QuizRequest): Promise<QuizResponse
     const cachedQuestions =
       parseQuizValue(cachedBook?.quiz_json, language) ?? parseQuizValue(getMemoryQuiz(request.fileHash), language);
     if (cachedQuestions) {
-      return { questions: cachedQuestions, cached: true };
+      return {
+        questions: cleanQuizQuestions(cachedQuestions, language, request.summary, request.title ?? ""),
+        cached: true,
+      };
     }
     return null;
   }
@@ -74,7 +87,10 @@ export async function readCachedQuiz(request: QuizRequest): Promise<QuizResponse
     parseQuizValue(cachedBook?.quiz_json, language) ??
     parseQuizValue(getMemoryLangQuiz(request.fileHash, language), language);
   if (cachedQuestions) {
-    return { questions: cachedQuestions, cached: true };
+    return {
+      questions: cleanQuizQuestions(cachedQuestions, language, request.summary, request.title ?? ""),
+      cached: true,
+    };
   }
   return null;
 }

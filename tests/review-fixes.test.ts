@@ -262,7 +262,7 @@ describe("long book prepare", () => {
     assert.equal(body.needed, false);
 
     const panel = await readFile(new URL("../components/AskPanel.tsx", import.meta.url), "utf8");
-    assert.match(panel, /Preparing the book for questions/);
+    assert.match(panel, /flow\.preparingAsk/);
     assert.match(panel, /LONG_ASK_TIMEOUT_MS/);
     assert.match(panel, /\/api\/prepare-ask/);
   });

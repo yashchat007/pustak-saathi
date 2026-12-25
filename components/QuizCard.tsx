@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
+import { userFacingError } from "@/lib/flow-copy";
 import { bilingual, questionProgress, scoreProgress, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
 type QuizCardProps = {
@@ -35,10 +36,10 @@ function scoreFor(verdict: GradeVerdict): number {
   return 0;
 }
 
-async function readError(response: Response, fallback: string): Promise<string> {
+async function readError(response: Response, fallback: string, language = "hi"): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? fallback;
+    return userFacingError(data.error ?? fallback, language, fallback);
   } catch {
     return fallback;
   }
@@ -155,7 +156,7 @@ export function QuizCard({
         }),
       });
       if (!response.ok) {
-        throw new Error(await readError(response, checkError));
+        throw new Error(await readError(response, checkError, language));
       }
       const data = (await response.json()) as GradeResponse;
       verdictRef.current = data.verdict;

@@ -1,6 +1,7 @@
 import type { QuizQuestion } from "./contracts";
 
 type MemoryBook = {
+  title?: string;
   summary?: string;
   summaryEn?: string;
   extractedText?: string;
@@ -40,6 +41,21 @@ function entry(fileHash: string): MemoryBook {
   const current = store.get(fileHash) ?? {};
   store.set(fileHash, current);
   return current;
+}
+
+export function saveMemoryTitle(fileHash: string, title: string): void {
+  const trimmed = title.trim();
+  if (!trimmed) {
+    return;
+  }
+  const current = entry(fileHash);
+  if (!current.title) {
+    current.title = trimmed;
+  }
+}
+
+export function getMemoryTitle(fileHash: string): string | null {
+  return books().get(fileHash)?.title ?? null;
 }
 
 export function saveMemorySummary(fileHash: string, summary: string): void {

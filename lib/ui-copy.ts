@@ -801,8 +801,10 @@ export function uiCopy(language: unknown): UiCopy {
 }
 
 export function bilingual(native: string, english: string): string {
-  return `${native} / ${english}`;
+  void english;
+  return native;
 }
+
 
 export function questionProgress(language: unknown, current: number, total: number): string {
   const id = parseOutputLanguage(language);
@@ -841,10 +843,10 @@ export function scoreProgress(language: unknown, score: number, total: number): 
 export function verdictCopy(language: unknown, verdict: "correct" | "partly" | "wrong"): string {
   const copy = uiCopy(language);
   if (verdict === "correct") {
-    return bilingual(copy.verdictCorrect, "Correct");
+    return copy.verdictCorrect;
   }
   if (verdict === "partly") {
-    return bilingual(copy.verdictPartly, "Partly correct");
+    return copy.verdictPartly;
   }
-  return bilingual(copy.verdictWrong, "Wrong");
+  return copy.verdictWrong;
 }

@@ -6,6 +6,7 @@ import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, MissedQuestion } from "@/lib/contracts";
 import { isOutputLanguageId, languageFromQuestionText } from "@/lib/languages";
 import { REVIEW_FIXED_DELAY_MS } from "@/lib/review-copy";
+import { flowCopy, userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
 type ReviewMissedProps = {
@@ -28,9 +29,9 @@ function verdictClass(verdict: GradeVerdict): string {
 async function readError(response: Response): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "Could not load missed questions.";
+    return data.error ?? "";
   } catch {
-    return "Could not load missed questions.";
+    return "";
   }
 }
 
@@ -94,7 +95,9 @@ export function ReviewMissed({
       try {
         const response = await clientFetch(`/api/missed?user_id=${encodeURIComponent(userId)}`);
         if (!response.ok) {
-          throw new Error(await readError(response));
+          throw new Error(
+            userFacingError(await readError(response), language, flowCopy(language).couldNotLoadMissed),
+          );
         }
         const data = (await response.json()) as { items: MissedQuestion[]; stored: boolean };
         if (!cancelled) {
@@ -125,10 +128,10 @@ export function ReviewMissed({
         if (!cancelled) {
           setError(
             isTimeoutError(caught)
-              ? "The request took too long. Please try again."
+              ? uiCopy(language).requestTimeout
               : caught instanceof Error
-                ? caught.message
-                : "Could not load missed questions.",
+                ? userFacingError(caught.message, language, flowCopy(language).couldNotLoadMissed)
+                : flowCopy(language).couldNotLoadMissed,
           );
         }
       } finally {
@@ -174,7 +177,9 @@ export function ReviewMissed({
         }),
       });
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(
+          userFacingError(await readError(response), language, uiCopy(language).couldNotCheckAnswer),
+        );
       }
       const data = (await response.json()) as GradeResponse;
       if (data.verdict === "correct") {
@@ -203,10 +208,10 @@ export function ReviewMissed({
     } catch (caught) {
       setError(
         isTimeoutError(caught)
-          ? "The request took too long. Please try again."
+          ? uiCopy(language).requestTimeout
           : caught instanceof Error
-            ? caught.message
-            : "Could not check the answer.",
+            ? userFacingError(caught.message, language, uiCopy(language).couldNotCheckAnswer)
+            : uiCopy(language).couldNotCheckAnswer,
       );
     } finally {
       setBusyId(null);
@@ -216,9 +221,9 @@ export function ReviewMissed({
   return (
     <div className="stack">
       <h2>{uiCopy(language).reviewMissed}</h2>
-      {loading ? <p className="status">Loading missed questions...</p> : null}
+      {loading ? <p className="status">{flowCopy(language).loadingMissed}</p> : null}
       {error ? <p className="status error">{error}</p> : null}
-      {!loading && items.length === 0 ? <p className="meta">No missed questions to review.</p> : null}
+      {!loading && items.length === 0 ? <p className="meta">{flowCopy(language).noMissed}</p> : null}
       {items.map((item) => {
         const id = Number(item.id);
         const verdict = notes[id];

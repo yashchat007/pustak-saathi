@@ -4,6 +4,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { TranscribeResponse } from "@/lib/contracts";
 import { micStartErrorMessage } from "@/lib/mic-errors";
+import { userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy } from "@/lib/ui-copy";
 import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
@@ -53,10 +54,10 @@ function filenameForBlob(type: string, fallback: string): string {
   return fallback;
 }
 
-async function readError(response: Response, fallback: string): Promise<string> {
+async function readError(response: Response, fallback: string, language = "hi"): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? fallback;
+    return userFacingError(data.error ?? fallback, language, fallback);
   } catch {
     return fallback;
   }
@@ -195,6 +196,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
             await readError(
               response,
               bilingual(liveCopy.couldNotSendRecording, "Could not send the recording."),
+              languageRef.current,
             ),
           );
         }
@@ -205,7 +207,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
         const liveCopy = uiCopy(languageRef.current);
         onErrorRef.current(
           isTimeoutError(error)
-            ? "The request took too long. Please try again."
+            ? liveCopy.requestTimeout
             : error instanceof Error
               ? error.message
               : bilingual(liveCopy.couldNotTranscribe, "Could not transcribe."),
@@ -294,7 +296,13 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
         className="button secondary"
         type="button"
         disabled={disabled || busy}
-        aria-label={busy ? "Transcribing recording" : recording ? "Stop recording" : "Start recording"}
+        aria-label={
+          busy
+            ? uiCopy(language).transcribing
+            : recording
+              ? uiCopy(language).stop
+              : uiCopy(language).mic
+        }
         onClick={() => void onClick()}
       >
         {busy ? copy.transcribing : recording ? copy.stop : copy.mic}

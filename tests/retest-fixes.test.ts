@@ -342,11 +342,16 @@ describe("leftover English in summaries", () => {
     assert.equal(calls, 2);
   });
 
-  it("saves and reuses a rewritten summary even if a few Latin words remain", async () => {
+  it("cleans a rewrite that still contains a stray word, then reuses it with zero paid calls", async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    let rewritePrompt = "";
+    globalThis.fetch = (async (_input, init) => {
       calls += 1;
-      const content = calls === 1 ? "বাঘটিকে tame করা যায়নি।" : "বাঘটিকে tame করা যায়নি।";
+      const payload = JSON.parse(String(init?.body ?? "{}")) as { messages?: Array<{ content?: string }> };
+      if (calls === 2) {
+        rewritePrompt = payload.messages?.[0]?.content ?? "";
+      }
+      const content = "বাঘটিকে tame করা যায়নি।";
       return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -362,14 +367,16 @@ describe("leftover English in summaries", () => {
     };
     const result = await summarizeBookText(request);
     assert.equal(calls, 2);
-    assert.equal(result.summary, "বাঘটিকে tame করা যায়নি।");
+    assert.match(rewritePrompt, /tame/);
+    assert.equal(summaryHasLeftoverEnglish(result.summary, request.text, ""), false);
+    assert.doesNotMatch(result.summary, /[A-Za-z]/);
 
     const cached = await lookupBookCache("cccccc123456", "bn");
-    assert.equal(cached.summary, "বাঘটিকে tame করা যায়নি।");
+    assert.equal(cached.summary, result.summary);
 
     const again = await summarizeBookText(request);
     assert.equal(again.cached, true);
-    assert.equal(again.summary, "বাঘটিকে tame করা যায়নি।");
+    assert.equal(again.summary, result.summary);
     assert.equal(calls, 2);
   });
 });
