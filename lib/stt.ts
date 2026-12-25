@@ -50,11 +50,11 @@ export function validateAudioUpload(options: {
   maxBytes?: number;
 }): { ok: true } | { ok: false; error: string } {
   if (options.size <= 0) {
-    return { ok: false, error: "रिकॉर्डिंग खाली है। Please record a short answer." };
+    return { ok: false, error: "Please record a short answer." };
   }
   const maxBytes = options.maxBytes ?? MAX_AUDIO_BYTES;
   if (options.size > maxBytes) {
-    return { ok: false, error: "रिकॉर्डिंग बहुत बड़ी है। Keep it under about 4 MB and 30 seconds." };
+    return { ok: false, error: "Keep the recording under about 4 MB and 30 seconds." };
   }
   const mime = normalizeAudioMime(options.mimeType).toLowerCase();
   const name = options.filename.toLowerCase();
@@ -74,7 +74,7 @@ export function validateAudioUpload(options: {
     name.endsWith(".m4a") ||
     name.endsWith(".aac");
   if (!allowed) {
-    return { ok: false, error: "यह ऑडियो प्रकार नहीं चल सकता। Use a short WebM, MP4, or OGG recording." };
+    return { ok: false, error: "Use a short WebM, MP4, or OGG recording." };
   }
   return { ok: true };
 }
@@ -127,14 +127,14 @@ export async function transcribeAnswer(input: TranscribeInput): Promise<string> 
       throw new SarvamRequestError("Sarvam is rate limiting requests. Please wait and try again.", 429);
     }
     throw new SarvamRequestError(
-      "आवाज़ समझ नहीं आई। Could not transcribe the recording.",
+      "Could not transcribe the recording.",
       response.status >= 400 && response.status < 600 ? response.status : 502,
     );
   }
 
   const transcript = payload?.transcript?.trim() ?? "";
   if (!transcript) {
-    throw new SarvamRequestError("आवाज़ से कोई शब्द नहीं मिला। No transcript came back.", 502);
+    throw new SarvamRequestError("No transcript came back.", 502);
   }
   return transcript;
 }

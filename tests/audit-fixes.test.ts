@@ -14,7 +14,7 @@ import { resetDbForTests } from "../lib/db";
 import { checkDocumentParse } from "../lib/doc-parse";
 import { resetDocJobsForTests } from "../lib/doc-route";
 import { sha256PrefixFromBytes } from "../lib/hash";
-import { MIC_GENERIC_ERROR, MIC_PERMISSION_ERROR, micStartErrorMessage } from "../lib/mic-errors";
+import { micStartErrorMessage } from "../lib/mic-errors";
 import { resetMemoryAudioForTests } from "../lib/audio-store";
 import { resetMemoryCacheForTests } from "../lib/memory-cache";
 import { resetProgressMemoryForTests } from "../lib/progress";
@@ -68,8 +68,9 @@ describe("mic start errors", () => {
   it("shows the permission message only for NotAllowedError", () => {
     const denied = new Error("denied");
     denied.name = "NotAllowedError";
-    assert.equal(micStartErrorMessage(denied), MIC_PERMISSION_ERROR);
-    assert.equal(micStartErrorMessage(new Error("device missing")), MIC_GENERIC_ERROR);
+    assert.match(micStartErrorMessage(denied), /Microphone permission is needed/);
+    assert.match(micStartErrorMessage(new Error("device missing")), /Could not start the microphone/);
+    assert.match(micStartErrorMessage(denied, "ta"), /ஒலிவாங்கி/);
   });
 });
 

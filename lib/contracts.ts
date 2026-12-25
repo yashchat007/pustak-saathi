@@ -118,6 +118,7 @@ export type GradeRequest = {
   question: string;
   expected: string;
   answer: string;
+  language?: string;
 };
 
 export type GradeResponse = {

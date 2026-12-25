@@ -398,12 +398,13 @@ describe("long book embeddings", () => {
 });
 
 describe("UI fixes from the live audit", () => {
-  it("hides the scanned picker until a PDF is chosen and finishes the last quiz item", async () => {
+  it("shows the scanned picker before upload and finishes the last quiz item", async () => {
     const home = await readFile(new URL("../components/HomeApp.tsx", import.meta.url), "utf8");
     const quiz = await readFile(new URL("../components/QuizCard.tsx", import.meta.url), "utf8");
     const review = await readFile(new URL("../components/ReviewMissed.tsx", import.meta.url), "utf8");
     const player = await readFile(new URL("../components/AudioPlayer.tsx", import.meta.url), "utf8");
-    assert.match(home, /pdfChosen \?/);
+    assert.doesNotMatch(home, /pdfChosen/);
+    assert.ok(home.indexOf("Scanned PDF language") < home.indexOf("<UploadBox"));
     assert.match(home, /disabled=\{busy \|\| !bookText \|\| Boolean\(summary\)\}/);
     assert.match(home, /Retry audio/);
     assert.match(home, /Retry quiz/);

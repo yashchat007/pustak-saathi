@@ -124,12 +124,12 @@ export async function startDocumentParse(options: {
   bytes: Buffer;
   filename: string;
   mimeType: string;
-  language?: "hi-IN" | "en-IN";
+  language?: string;
 }): Promise<DocStartResponse> {
   const apiKey = readApiKey();
   const form = new FormData();
   form.append("file", new Blob([new Uint8Array(options.bytes)], { type: options.mimeType || "application/pdf" }), options.filename);
-  form.append("language", options.language === "en-IN" ? "en-IN" : "hi-IN");
+  form.append("language", options.language?.trim() || "hi-IN");
   form.append("output_format", "md");
   form.append("model", "sarvam-vision-v1");
 

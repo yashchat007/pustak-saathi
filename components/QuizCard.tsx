@@ -1,8 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
+import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
+import { bilingual, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
 type QuizCardProps = {
   questions: QuizQuestion[];
@@ -12,16 +14,6 @@ type QuizCardProps = {
   onProgressWarning: (message: string) => void;
   onReviewChange?: () => void;
 };
-
-function verdictLabel(verdict: GradeVerdict): string {
-  if (verdict === "correct") {
-    return "सही / Correct";
-  }
-  if (verdict === "partly") {
-    return "आंशिक रूप से सही / Partly correct";
-  }
-  return "गलत / Wrong";
-}
 
 function verdictClass(verdict: GradeVerdict): string {
   if (verdict === "correct") {
@@ -43,12 +35,12 @@ function scoreFor(verdict: GradeVerdict): number {
   return 0;
 }
 
-async function readError(response: Response): Promise<string> {
+async function readError(response: Response, fallback: string): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "उत्तर जाँचा नहीं जा सका। Could not check the answer.";
+    return data.error ?? fallback;
   } catch {
-    return "उत्तर जाँचा नहीं जा सका। Could not check the answer.";
+    return fallback;
   }
 }
 
@@ -73,13 +65,16 @@ export function QuizCard({
   const micRef = useRef<MicButtonHandle>(null);
 
   const current = questions[index];
+  const copy = uiCopy(language);
+  const answerId = useId();
+  const checkError = bilingual(copy.couldNotCheckAnswer, "Could not check the answer.");
 
   async function saveProgress(finalScore: number) {
     if (!userId) {
       return;
     }
     try {
-      const response = await fetch("/api/progress", {
+      const response = await clientFetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -91,12 +86,12 @@ export function QuizCard({
       });
       const data = (await response.json()) as { stored?: boolean };
       if (!response.ok || data.stored === false) {
-        onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
+        onProgressWarning(bilingual(copy.progressNotSaved, "Progress could not be saved to the database."));
       } else {
         onProgressWarning("");
       }
     } catch {
-      onProgressWarning("प्रगति इस पृष्ठ पर रखी गई है। Progress could not be saved to the database.");
+      onProgressWarning(bilingual(copy.progressNotSaved, "Progress could not be saved to the database."));
     }
   }
 
@@ -105,7 +100,7 @@ export function QuizCard({
       return;
     }
     try {
-      const response = await fetch("/api/missed", {
+      const response = await clientFetch("/api/missed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -119,13 +114,13 @@ export function QuizCard({
       });
       const data = (await response.json()) as { stored?: boolean };
       if (!response.ok || data.stored === false) {
-        onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+        onProgressWarning(bilingual(copy.missedNotSaved, "Missed questions could not be saved to the database."));
       } else {
         onProgressWarning("");
       }
       onReviewChange?.();
     } catch {
-      onProgressWarning("गलत उत्तर इस पृष्ठ पर रखे गए हैं। Missed questions could not be saved to the database.");
+      onProgressWarning(bilingual(copy.missedNotSaved, "Missed questions could not be saved to the database."));
       onReviewChange?.();
     }
   }
@@ -149,17 +144,18 @@ export function QuizCard({
       if (!gradedAnswer) {
         return;
       }
-      const response = await fetch("/api/grade", {
+      const response = await clientFetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: current.question,
           expected: current.expected_answer,
           answer: gradedAnswer,
+          language,
         }),
       });
       if (!response.ok) {
-        throw new Error(await readError(response));
+        throw new Error(await readError(response, checkError));
       }
       const data = (await response.json()) as GradeResponse;
       verdictRef.current = data.verdict;
@@ -170,7 +166,13 @@ export function QuizCard({
         await saveMissed(current, gradedAnswer);
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "उत्तर जाँचा नहीं जा सका। Could not check the answer.");
+      setError(
+        isTimeoutError(caught)
+          ? "The request took too long. Please try again."
+          : caught instanceof Error
+            ? caught.message
+            : checkError,
+      );
     } finally {
       setBusy(false);
     }
@@ -216,12 +218,12 @@ export function QuizCard({
         Question {index + 1} of {questions.length}
       </p>
       <p className="quiz-question">{current?.question}</p>
-      <label className="quiz-label" htmlFor="quiz-answer">
-        आपका उत्तर
+      <label className="quiz-label" htmlFor={answerId}>
+        {copy.yourAnswer}
       </label>
       <div className="answer-row">
         <input
-          id="quiz-answer"
+          id={answerId}
           className="quiz-input"
           value={answer}
           disabled={busy || Boolean(verdict)}
@@ -244,9 +246,11 @@ export function QuizCard({
         />
       </div>
       {error ? <p className="status error">{error}</p> : null}
-      {verdict ? <p className={verdictClass(verdict)}>{verdictLabel(verdict)}</p> : null}
+      {verdict ? <p className={verdictClass(verdict)}>{verdictCopy(language, verdict)}</p> : null}
       {verdict === "wrong" || verdict === "partly" ? (
-        <p className="quiz-question">सही उत्तर / Correct answer: {current?.expected_answer}</p>
+        <p className="quiz-question">
+          {bilingual(copy.correctAnswer, "Correct answer")}: {current?.expected_answer}
+        </p>
       ) : null}
       <div className="actions">
         {verdict ? (

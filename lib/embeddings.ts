@@ -1,7 +1,7 @@
 import { deleteChunkEmbeddings, getChunkEmbeddings, saveChunkEmbedding } from "./cache";
 import { getMemoryEmbeddings, saveMemoryEmbeddings } from "./memory-cache";
 import { shareInflight } from "./inflight";
-import { SarvamConfigError, SarvamRequestError, sarvamFetch } from "./sarvam";
+import { SarvamConfigError, SarvamRequestError, sarvamFetch, statusForSarvamError } from "./sarvam";
 
 const SARVAM_EMBEDDINGS_URL = "https://api.sarvam.ai/v2/embeddings";
 export const EMBEDDING_MODEL = "embeddinggemma-2";
@@ -88,7 +88,15 @@ async function embedTexts(texts: string[]): Promise<number[][]> {
   }
 
   if (!response.ok) {
-    throw new SarvamRequestError("Could not rank the book by meaning.", response.status);
+    const mapped = statusForSarvamError(
+      new SarvamRequestError("Could not rank the book by meaning.", response.status),
+    );
+    throw new SarvamRequestError(
+      response.status === 402 || response.status === 401 || response.status === 403 || response.status === 429
+        ? mapped.message
+        : "Could not rank the book by meaning.",
+      response.status >= 400 && response.status < 600 ? response.status : 502,
+    );
   }
 
   const rows = [...(payload?.data ?? [])].sort(

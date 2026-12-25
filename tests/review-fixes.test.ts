@@ -196,7 +196,8 @@ describe("review retry and language race", () => {
     const home = await readFile(new URL("../components/HomeApp.tsx", import.meta.url), "utf8");
     assert.match(home, /Retry audio/);
     assert.match(home, /Retry quiz/);
-    assert.match(home, /skipQuiz: true/);
+    assert.match(home, /async function onListen/);
+    assert.match(home, /\/api\/tts/);
     assert.match(home, /skipAudio: true/);
     assert.match(home, /beginRequest/);
     assert.match(home, /requestIsCurrent\(gen\)/);

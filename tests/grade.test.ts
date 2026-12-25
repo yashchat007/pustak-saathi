@@ -6,12 +6,14 @@ import {
   gradeAnswer,
   parseGradeJson,
   parseGradeVerdict,
+  resetGradeMemoryForTests,
 } from "../lib/grade";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.SARVAM_API_KEY;
 
 afterEach(() => {
+  resetGradeMemoryForTests();
   globalThis.fetch = originalFetch;
   if (originalKey === undefined) {
     delete process.env.SARVAM_API_KEY;

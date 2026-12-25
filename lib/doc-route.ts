@@ -124,10 +124,15 @@ export async function handleDocStart(request: Request): Promise<Response> {
   }
 }
 
-export async function rememberDocJobText(jobId: string, text: string, fileHash?: string): Promise<void> {
+export async function rememberDocJobText(
+  jobId: string,
+  text: string,
+  fileHash?: string,
+  language?: string | null,
+): Promise<void> {
   const hash = fileHash || fileHashForDocJob(jobId);
   if (!hash) {
     return;
   }
-  await rememberExtractedText(hash, text, languageForDocJob(jobId));
+  await rememberExtractedText(hash, text, languageForDocJob(jobId) || language || null);
 }

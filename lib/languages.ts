@@ -21,9 +21,28 @@ export type OutputLanguage = {
   sttCode: string;
   dictateCode: string;
   translateCode: string;
+  docCode: string;
   speaker: string;
   script: RegExp;
 };
+
+export const DEVANAGARI_SCRIPT = /[\u0900-\u097F]/;
+
+export const DOC_LANGUAGE_CODES = [
+  "en-IN",
+  "hi-IN",
+  "bn-IN",
+  "ta-IN",
+  "te-IN",
+  "gu-IN",
+  "kn-IN",
+  "ml-IN",
+  "mr-IN",
+  "pa-IN",
+  "od-IN",
+] as const;
+
+export type DocLanguageCode = (typeof DOC_LANGUAGE_CODES)[number];
 
 export const DEFAULT_OUTPUT_LANGUAGE: OutputLanguageId = "hi";
 
@@ -36,6 +55,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "hi-IN",
     dictateCode: "hi-IN",
     translateCode: "hi-IN",
+    docCode: "hi-IN",
     speaker: "roopa_hi_narration",
     script: /[\u0900-\u097F]/,
   },
@@ -47,6 +67,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "bn-IN",
     dictateCode: "bn-IN",
     translateCode: "bn-IN",
+    docCode: "bn-IN",
     speaker: "roopa_bn_conversational",
     script: /[\u0980-\u09FF]/,
   },
@@ -58,6 +79,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "ta-IN",
     dictateCode: "ta-IN",
     translateCode: "ta-IN",
+    docCode: "ta-IN",
     speaker: "meenakshi_ta_narration",
     script: /[\u0B80-\u0BFF]/,
   },
@@ -69,6 +91,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "te-IN",
     dictateCode: "te-IN",
     translateCode: "te-IN",
+    docCode: "te-IN",
     speaker: "kavitha_te_narration",
     script: /[\u0C00-\u0C7F]/,
   },
@@ -80,6 +103,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "gu-IN",
     dictateCode: "gu-IN",
     translateCode: "gu-IN",
+    docCode: "gu-IN",
     speaker: "pooja_gu_conversational",
     script: /[\u0A80-\u0AFF]/,
   },
@@ -91,6 +115,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "kn-IN",
     dictateCode: "kn-IN",
     translateCode: "kn-IN",
+    docCode: "kn-IN",
     speaker: "chaitra_kn_narration",
     script: /[\u0C80-\u0CFF]/,
   },
@@ -102,6 +127,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "ml-IN",
     dictateCode: "ml-IN",
     translateCode: "ml-IN",
+    docCode: "ml-IN",
     speaker: "anagha_ml_companion",
     script: /[\u0D00-\u0D7F]/,
   },
@@ -113,6 +139,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "mr-IN",
     dictateCode: "mr-IN",
     translateCode: "mr-IN",
+    docCode: "mr-IN",
     speaker: "mrunal_mr_narration",
     script: /[\u0900-\u097F]/,
   },
@@ -124,6 +151,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "pa-IN",
     dictateCode: "pa-IN",
     translateCode: "pa-IN",
+    docCode: "pa-IN",
     speaker: "harpreet_pa_narration",
     script: /[\u0A00-\u0A7F]/,
   },
@@ -135,6 +163,7 @@ export const OUTPUT_LANGUAGES: Record<OutputLanguageId, OutputLanguage> = {
     sttCode: "od-IN",
     dictateCode: "or-IN",
     translateCode: "od-IN",
+    docCode: "od-IN",
     speaker: "debasish_or_narration",
     script: /[\u0B00-\u0B7F]/,
   },
@@ -177,4 +206,46 @@ export function summaryButtonLabel(language: OutputLanguageId): string {
 
 export function summaryHeading(language: OutputLanguageId): string {
   return `${OUTPUT_LANGUAGES[language].englishName} summary`;
+}
+
+export function languageUsesDevanagari(language: OutputLanguageId): boolean {
+  return language === "hi" || language === "mr";
+}
+
+export function hasDevanagari(text: string): boolean {
+  return DEVANAGARI_SCRIPT.test(text);
+}
+
+export function summaryHasUnexpectedDevanagari(text: string, language: OutputLanguageId): boolean {
+  return !languageUsesDevanagari(language) && hasDevanagari(text);
+}
+
+export function isDocLanguageCode(value: unknown): value is DocLanguageCode {
+  return typeof value === "string" && (DOC_LANGUAGE_CODES as readonly string[]).includes(value);
+}
+
+export function parseDocLanguage(value: unknown): DocLanguageCode {
+  if (isDocLanguageCode(value)) {
+    return value;
+  }
+  if (isOutputLanguageId(value)) {
+    return OUTPUT_LANGUAGES[value].docCode as DocLanguageCode;
+  }
+  return "hi-IN";
+}
+
+export function annaExample(language: OutputLanguageId): string {
+  const examples: Record<OutputLanguageId, string> = {
+    hi: "दो आने",
+    bn: "দুই আনা",
+    ta: "இரண்டு அணா",
+    te: "రెండు అణాలు",
+    gu: "બે આના",
+    kn: "ಎರಡು ಆಣೆ",
+    ml: "രണ്ട് അണ",
+    mr: "दोन आणे",
+    pa: "ਦੋ ਆਨੇ",
+    od: "ଦୁଇ ଅଣା",
+  };
+  return examples[language];
 }

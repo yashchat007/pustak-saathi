@@ -1,8 +1,10 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { TranscribeResponse } from "@/lib/contracts";
 import { micStartErrorMessage } from "@/lib/mic-errors";
+import { bilingual, uiCopy } from "@/lib/ui-copy";
 import { micLevelFromTimeDomain, smoothMicLevel } from "@/lib/mic-level";
 
 export type MicButtonHandle = {
@@ -51,12 +53,12 @@ function filenameForBlob(type: string, fallback: string): string {
   return fallback;
 }
 
-async function readError(response: Response): Promise<string> {
+async function readError(response: Response, fallback: string): Promise<string> {
   try {
     const data = (await response.json()) as { error?: string };
-    return data.error ?? "आवाज़ नहीं भेजी जा सकी। Could not send the recording.";
+    return data.error ?? fallback;
   } catch {
-    return "आवाज़ नहीं भेजी जा सकी। Could not send the recording.";
+    return fallback;
   }
 }
 
@@ -64,6 +66,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
   { disabled, stopSignal = 0, engine = "saaras", language = "hi", onTranscript, onError, onRecordingChange },
   ref,
 ) {
+  const copy = uiCopy(language);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [level, setLevel] = useState(0);
@@ -185,15 +188,28 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
         form.append("file", blob, filename);
         form.append("engine", engineRef.current);
         form.append("language", languageRef.current);
-        const response = await fetch("/api/transcribe", { method: "POST", body: form });
+        const response = await clientFetch("/api/transcribe", { method: "POST", body: form });
+        const liveCopy = uiCopy(languageRef.current);
         if (!response.ok) {
-          throw new Error(await readError(response));
+          throw new Error(
+            await readError(
+              response,
+              bilingual(liveCopy.couldNotSendRecording, "Could not send the recording."),
+            ),
+          );
         }
         const data = (await response.json()) as TranscribeResponse;
         onTranscriptRef.current(data.transcript);
         return data.transcript;
       } catch (error) {
-        onErrorRef.current(error instanceof Error ? error.message : "आवाज़ समझ नहीं आई। Could not transcribe.");
+        const liveCopy = uiCopy(languageRef.current);
+        onErrorRef.current(
+          isTimeoutError(error)
+            ? "The request took too long. Please try again."
+            : error instanceof Error
+              ? error.message
+              : bilingual(liveCopy.couldNotTranscribe, "Could not transcribe."),
+        );
         return null;
       } finally {
         stoppingRef.current = false;
@@ -268,7 +284,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
       }, 30_000);
     } catch (error) {
       stopMeter();
-      onError(micStartErrorMessage(error));
+      onError(micStartErrorMessage(error, language));
     }
   }
 
@@ -281,7 +297,7 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
         aria-label={busy ? "Transcribing recording" : recording ? "Stop recording" : "Start recording"}
         onClick={() => void onClick()}
       >
-        {busy ? "लिखाई हो रही है। Transcribing..." : recording ? "Stop" : "Mic"}
+        {busy ? `${copy.transcribing} Transcribing...` : recording ? "Stop" : "Mic"}
       </button>
       {recording ? (
         <div className="mic-level" aria-hidden="true">
