@@ -48,6 +48,7 @@ export function AudioPlayer({ hash, parts, languageLabel = "Hindi" }: AudioPlaye
         controls
         preload="metadata"
         src={src}
+        aria-label={`${languageLabel} audio, part ${part + 1} of ${parts}`}
         onEnded={() => {
           const next = nextAudioPart(part, parts);
           if (next !== null) {

@@ -213,10 +213,6 @@ export async function synthesizeMp3(
   return Buffer.from(encoded, "base64");
 }
 
-export async function synthesizeHindiMp3(text: string): Promise<Buffer> {
-  return synthesizeMp3(text, "hi");
-}
-
 export function statusForSarvamError(error: unknown): { status: number; message: string } {
   if (error instanceof SarvamConfigError) {
     return { status: 503, message: "Sarvam is not configured on the server yet." };

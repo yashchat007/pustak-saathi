@@ -11,6 +11,7 @@ import {
 import type { TtsRequest, TtsResponse } from "./contracts";
 import { DEFAULT_OUTPUT_LANGUAGE, parseOutputLanguage } from "./languages";
 import { getMemoryLangAudio, saveMemoryLangAudio } from "./memory-cache";
+import { shareInflight } from "./inflight";
 import { synthesizeMp3 } from "./sarvam";
 import { chunkText, TTS_CHUNK_CHARS } from "./text-utils";
 
@@ -103,6 +104,20 @@ export async function makeSummaryAudio(request: TtsRequest): Promise<TtsResponse
       ? await answerAudioStorageHash(request.fileHash, request.text, language)
       : await summaryAudioStorageHash(request.fileHash, language);
 
+  return shareInflight(`tts:${storageHash}`, async () => {
+    const again = await readCachedSummaryAudio(request);
+    if (again) {
+      return again;
+    }
+    return synthesizeAndStoreAudio(request, language, storageHash);
+  });
+}
+
+async function synthesizeAndStoreAudio(
+  request: TtsRequest,
+  language: string,
+  storageHash: string,
+): Promise<TtsResponse> {
   if (request.purpose === "answer") {
     const chunks = chunkText(request.text, TTS_CHUNK_CHARS);
     if (chunks.length === 0) {

@@ -1,8 +1,3 @@
-export type ComingSoonResponse = {
-  error: string;
-  stub: true;
-};
-
 export type ApiErrorResponse = {
   error: string;
 };

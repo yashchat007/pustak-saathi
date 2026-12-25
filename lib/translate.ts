@@ -12,6 +12,7 @@ import {
   saveMemoryEnglishSummary,
   saveMemoryLangEnglishSummary,
 } from "./memory-cache";
+import { shareInflight } from "./inflight";
 import { SarvamConfigError, SarvamRequestError, sarvamFetch } from "./sarvam";
 import { splitForMayura, splitForSarvamTranslate } from "./text-utils";
 
@@ -142,39 +143,49 @@ export async function translateSummaryToEnglish(
   }
 
   const language = parseOutputLanguage(request.language);
-  const sourceLanguage = outputLanguage(language).translateCode;
-  const pieces = splitForSarvamTranslate(request.text);
-  if (pieces.length === 0) {
-    throw new SarvamRequestError("The summary is empty.", 400);
-  }
-
-  const translated: string[] = [];
-  for (const piece of pieces) {
-    try {
-      translated.push(await translateChunk(piece, sourceLanguage, "sarvam-translate:v1"));
-    } catch (error) {
-      if (shouldSkipTranslateFallback(error)) {
-        throw error;
-      }
-      const mayuraPieces = splitForMayura(piece);
-      const mayuraTranslated: string[] = [];
-      for (const mayuraPiece of mayuraPieces) {
-        mayuraTranslated.push(await translateChunk(mayuraPiece, sourceLanguage, "mayura:v1"));
-      }
-      translated.push(mayuraTranslated.join(" ").trim());
+  const inflightKey = request.fileHash
+    ? `translate:${request.fileHash}:${language}`
+    : `translate:text:${language}:${request.text}`;
+  return shareInflight(inflightKey, async () => {
+    const again = await readCachedEnglishSummary(request);
+    if (again) {
+      return again;
     }
-  }
-  const english = translated.join(" ").trim();
 
-  if (request.fileHash) {
-    if (language === DEFAULT_OUTPUT_LANGUAGE) {
-      await saveEnglishSummary(request.fileHash, english);
-      saveMemoryEnglishSummary(request.fileHash, english);
-    } else {
-      await saveLangEnglishSummary(request.fileHash, language, english);
-      saveMemoryLangEnglishSummary(request.fileHash, language, english);
+    const sourceLanguage = outputLanguage(language).translateCode;
+    const pieces = splitForSarvamTranslate(request.text);
+    if (pieces.length === 0) {
+      throw new SarvamRequestError("The summary is empty.", 400);
     }
-  }
 
-  return { translated_text: english, cached: false };
+    const translated: string[] = [];
+    for (const piece of pieces) {
+      try {
+        translated.push(await translateChunk(piece, sourceLanguage, "sarvam-translate:v1"));
+      } catch (error) {
+        if (shouldSkipTranslateFallback(error)) {
+          throw error;
+        }
+        const mayuraPieces = splitForMayura(piece);
+        const mayuraTranslated: string[] = [];
+        for (const mayuraPiece of mayuraPieces) {
+          mayuraTranslated.push(await translateChunk(mayuraPiece, sourceLanguage, "mayura:v1"));
+        }
+        translated.push(mayuraTranslated.join(" ").trim());
+      }
+    }
+    const english = translated.join(" ").trim();
+
+    if (request.fileHash) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        await saveEnglishSummary(request.fileHash, english);
+        saveMemoryEnglishSummary(request.fileHash, english);
+      } else {
+        await saveLangEnglishSummary(request.fileHash, language, english);
+        saveMemoryLangEnglishSummary(request.fileHash, language, english);
+      }
+    }
+
+    return { translated_text: english, cached: false };
+  });
 }

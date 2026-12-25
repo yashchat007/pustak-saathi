@@ -160,7 +160,7 @@ describe("extracted text cache", () => {
       }),
     );
     assert.equal(save.status, 200);
-    const load = await bookCacheGet(new Request("http://127.0.0.1/api/book-cache?hash=abcdef123456"));
+    const load = await bookCacheGet(sameOrigin("http://127.0.0.1/api/book-cache?hash=abcdef123456"));
     const body = (await load.json()) as { extractedText: string | null };
     assert.equal(body.extractedText, "Chapter 1\nपाठ");
   });
@@ -252,7 +252,7 @@ describe("doc status route", () => {
       sameOrigin("http://127.0.0.1/api/doc/status?job_id=job_abc12345&hash=abcdef123456"),
     );
     assert.equal(response.status, 200);
-    const cached = await bookCacheGet(new Request("http://127.0.0.1/api/book-cache?hash=abcdef123456"));
+    const cached = await bookCacheGet(sameOrigin("http://127.0.0.1/api/book-cache?hash=abcdef123456"));
     const body = (await cached.json()) as { extractedText: string | null };
     assert.equal(body.extractedText, "[Page 1]\nनया स्कैन");
   });

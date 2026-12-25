@@ -1,7 +1,7 @@
 import type { AskResponse } from "@/lib/contracts";
-import { jsonError, readJsonBody } from "@/lib/http";
+import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { isOutputLanguageId } from "@/lib/languages";
-import { askBook, readCachedExplainAnswer } from "@/lib/qa";
+import { askBook, readCachedAskAnswer } from "@/lib/qa";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
 import { isFileHash } from "@/lib/validate";
@@ -20,7 +20,11 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(sameApp.error, sameApp.status);
   }
 
-  const body = await readJsonBody(request);
+  const parsedBody = await readJsonBodyOrResponse(request);
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+  const body = parsedBody.value;
   if (!isRecord(body)) {
     return jsonError("Request body must be a JSON object.", 400);
   }
@@ -66,11 +70,9 @@ export async function POST(request: Request): Promise<Response> {
     language,
   } as const;
 
-  if (mode === "explain") {
-    const cached = await readCachedExplainAnswer(askRequest);
-    if (cached) {
-      return Response.json(cached);
-    }
+  const cached = await readCachedAskAnswer(askRequest);
+  if (cached) {
+    return Response.json(cached);
   }
 
   const quota = await consumePaidRouteQuota(request, "ask");

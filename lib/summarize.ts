@@ -17,6 +17,7 @@ import {
   saveMemoryLangSummary,
   saveMemorySummary,
 } from "./memory-cache";
+import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 
 function chunkSystem(language: string): string {
@@ -89,30 +90,37 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
   }
 
   const language = parseOutputLanguage(request.language);
-  const summary = await createHindiChatCompletion({
-    system: request.mode === "combine" ? combineSystem(language) : chunkSystem(language),
-    user: request.text,
-    maxTokens: request.mode === "combine" ? 1500 : 500,
-    errorMessage: "Could not write the summary.",
-  });
-
   const chunkHash = await chunkSummaryKey(request.text, language);
-  await saveChunkSummary(chunkHash, summary);
-  saveMemoryChunkSummary(chunkHash, summary);
-
-  if (request.final && request.fileHash) {
-    if (language === DEFAULT_OUTPUT_LANGUAGE) {
-      await saveSummary({
-        fileHash: request.fileHash,
-        title: request.title,
-        summary,
-      });
-      saveMemorySummary(request.fileHash, summary);
-    } else {
-      await saveLangSummary(request.fileHash, language, summary);
-      saveMemoryLangSummary(request.fileHash, language, summary);
+  return shareInflight(`summary:${chunkHash}:${request.final ? request.fileHash : "chunk"}:${language}`, async () => {
+    const again = await readCachedSummary(request);
+    if (again) {
+      return again;
     }
-  }
 
-  return { summary, cached: false };
+    const summary = await createHindiChatCompletion({
+      system: request.mode === "combine" ? combineSystem(language) : chunkSystem(language),
+      user: request.text,
+      maxTokens: request.mode === "combine" ? 1500 : 500,
+      errorMessage: "Could not write the summary.",
+    });
+
+    await saveChunkSummary(chunkHash, summary);
+    saveMemoryChunkSummary(chunkHash, summary);
+
+    if (request.final && request.fileHash) {
+      if (language === DEFAULT_OUTPUT_LANGUAGE) {
+        await saveSummary({
+          fileHash: request.fileHash,
+          title: request.title,
+          summary,
+        });
+        saveMemorySummary(request.fileHash, summary);
+      } else {
+        await saveLangSummary(request.fileHash, language, summary);
+        saveMemoryLangSummary(request.fileHash, language, summary);
+      }
+    }
+
+    return { summary, cached: false };
+  });
 }

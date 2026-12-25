@@ -274,7 +274,13 @@ export const MicButton = forwardRef<MicButtonHandle, MicButtonProps>(function Mi
 
   return (
     <div className="mic-control">
-      <button className="button secondary" type="button" disabled={disabled || busy} onClick={() => void onClick()}>
+      <button
+        className="button secondary"
+        type="button"
+        disabled={disabled || busy}
+        aria-label={busy ? "Transcribing recording" : recording ? "Stop recording" : "Start recording"}
+        onClick={() => void onClick()}
+      >
         {busy ? "लिखाई हो रही है। Transcribing..." : recording ? "Stop" : "Mic"}
       </button>
       {recording ? (

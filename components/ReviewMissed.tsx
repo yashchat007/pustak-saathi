@@ -215,8 +215,12 @@ export function ReviewMissed({
           <div className="stack review-item" key={id}>
             <p className="meta">{item.book}</p>
             <p className="quiz-question">{item.question}</p>
+            <label className="quiz-label" htmlFor={`review-answer-${id}`}>
+              आपका उत्तर
+            </label>
             <div className="answer-row">
               <input
+                id={`review-answer-${id}`}
                 className="quiz-input"
                 value={answers[id] ?? ""}
                 disabled={busyId === id}

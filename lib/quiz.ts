@@ -13,6 +13,7 @@ import {
   saveMemoryLangQuiz,
   saveMemoryQuiz,
 } from "./memory-cache";
+import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 import { safeJsonParse } from "./text-utils";
 
@@ -129,13 +130,20 @@ export async function makeQuizQuestions(request: QuizRequest): Promise<QuizRespo
   }
 
   const language = parseOutputLanguage(request.language);
-  const questions = await generateQuizQuestions(request.summary, request.title, language);
-  if (language === DEFAULT_OUTPUT_LANGUAGE) {
-    await saveQuiz(request.fileHash, { questions });
-    saveMemoryQuiz(request.fileHash, questions);
-  } else {
-    await saveLangQuiz(request.fileHash, language, { questions });
-    saveMemoryLangQuiz(request.fileHash, language, questions);
-  }
-  return { questions, cached: false };
+  return shareInflight(`quiz:${request.fileHash}:${language}`, async () => {
+    const again = await readCachedQuiz(request);
+    if (again) {
+      return again;
+    }
+
+    const questions = await generateQuizQuestions(request.summary, request.title, language);
+    if (language === DEFAULT_OUTPUT_LANGUAGE) {
+      await saveQuiz(request.fileHash, { questions });
+      saveMemoryQuiz(request.fileHash, questions);
+    } else {
+      await saveLangQuiz(request.fileHash, language, { questions });
+      saveMemoryLangQuiz(request.fileHash, language, questions);
+    }
+    return { questions, cached: false };
+  });
 }

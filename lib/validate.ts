@@ -8,8 +8,14 @@ import {
   type TranslateRequest,
   type TtsRequest,
 } from "./contracts";
-import { isOutputLanguageId, parseOutputLanguage } from "./languages";
+import { isOutputLanguageId } from "./languages";
 import { MAX_SUMMARIZE_CHARS, MAX_TTS_CHARS } from "./text-utils";
+
+export const MAX_GRADE_FIELD_CHARS = 2_000;
+export const MAX_USER_ID_CHARS = 80;
+export const MAX_BOOK_NAME_CHARS = 200;
+export const MAX_MISSED_QUESTION_CHARS = 500;
+export const MAX_MISSED_ANSWER_CHARS = 2_000;
 
 export type ValidationOk<T> = { ok: true; value: T };
 export type ValidationErr = { ok: false; error: string };
@@ -199,6 +205,13 @@ export function validateGradeRequest(body: unknown): ValidationResult<GradeReque
   if (!question || !expected || !answer) {
     return { ok: false, error: "question, expected, and answer are required." };
   }
+  if (
+    question.length > MAX_GRADE_FIELD_CHARS ||
+    expected.length > MAX_GRADE_FIELD_CHARS ||
+    answer.length > MAX_GRADE_FIELD_CHARS
+  ) {
+    return { ok: false, error: "The question or answer is too long." };
+  }
   return {
     ok: true,
     value: { question, expected, answer },
@@ -250,6 +263,12 @@ export function validateProgressSaveRequest(body: unknown): ValidationResult<Pro
   if (!userId || !book) {
     return { ok: false, error: "user_id and book are required." };
   }
+  if (userId.length > MAX_USER_ID_CHARS) {
+    return { ok: false, error: "user_id is too long." };
+  }
+  if (book.length > MAX_BOOK_NAME_CHARS) {
+    return { ok: false, error: "book is too long." };
+  }
   if (typeof body.score !== "number" || typeof body.total !== "number") {
     return { ok: false, error: "score and total must be numbers." };
   }
@@ -270,8 +289,4 @@ export function validateDocLanguage(value: unknown): ValidationResult<"en-IN" | 
     return { ok: true, value };
   }
   return { ok: false, error: "language must be en-IN or hi-IN." };
-}
-
-export function readOutputLanguage(value: unknown): string {
-  return parseOutputLanguage(value);
 }

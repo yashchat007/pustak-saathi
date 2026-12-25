@@ -1,5 +1,6 @@
 import { deleteChunkEmbeddings, getChunkEmbeddings, saveChunkEmbedding } from "./cache";
 import { getMemoryEmbeddings, saveMemoryEmbeddings } from "./memory-cache";
+import { shareInflight } from "./inflight";
 import { SarvamConfigError, SarvamRequestError, sarvamFetch } from "./sarvam";
 
 const SARVAM_EMBEDDINGS_URL = "https://api.sarvam.ai/v2/embeddings";
@@ -162,19 +163,26 @@ export async function loadOrCreateChunkEmbeddings(
     }
   }
 
-  try {
-    if (stored.length > 0) {
-      await deleteChunkEmbeddings(fileHash);
+  return shareInflight(`embed:${fileHash}:${chunks.length}`, async () => {
+    const memoryAgain = getMemoryEmbeddings(fileHash);
+    if (memoryAgain && memoryAgain.length === chunks.length) {
+      return memoryAgain;
     }
-    const vectors = await embedInBatches(chunks.map((chunk) => `${DOCUMENT_PREFIX}${chunk}`));
-    saveMemoryEmbeddings(fileHash, vectors);
-    for (const [index, vector] of vectors.entries()) {
-      await saveChunkEmbedding(fileHash, index, vector);
+
+    try {
+      if (stored.length > 0) {
+        await deleteChunkEmbeddings(fileHash);
+      }
+      const vectors = await embedInBatches(chunks.map((chunk) => `${DOCUMENT_PREFIX}${chunk}`));
+      saveMemoryEmbeddings(fileHash, vectors);
+      for (const [index, vector] of vectors.entries()) {
+        await saveChunkEmbedding(fileHash, index, vector);
+      }
+      return vectors;
+    } catch {
+      return null;
     }
-    return vectors;
-  } catch {
-    return null;
-  }
+  });
 }
 
 export async function embedQuestion(question: string): Promise<number[] | null> {

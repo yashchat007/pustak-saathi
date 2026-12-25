@@ -42,10 +42,12 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     void fetch("/api/prepare-ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fileHash, text: bookText }),
+      signal: controller.signal,
     })
       .catch(() => undefined)
       .finally(() => {
@@ -55,6 +57,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [fileHash, bookText, longBook]);
 

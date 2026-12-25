@@ -2,7 +2,8 @@ import type { DocStartResponse } from "./contracts";
 import { lookupExtractedText, rememberExtractedText } from "./book-cache";
 import { startDocumentParse, validateScannedPdfUpload } from "./doc-parse";
 import { sha256PrefixFromBytes } from "./hash";
-import { jsonError } from "./http";
+import { jsonError, rejectOversizedUpload } from "./http";
+import { MAX_SCANNED_PDF_BYTES } from "./pdf-limits";
 import { consumePaidRouteQuota, requireSameAppRequest } from "./rate-limit";
 import { statusForSarvamError } from "./sarvam";
 import { validateDocLanguage } from "./validate";
@@ -46,6 +47,11 @@ export async function handleDocStart(request: Request): Promise<Response> {
     return jsonError(sameApp.error, sameApp.status);
   }
 
+  const oversized = rejectOversizedUpload(request, MAX_SCANNED_PDF_BYTES);
+  if (oversized) {
+    return oversized;
+  }
+
   let form: FormData;
   try {
     form = await request.formData();
@@ -61,6 +67,22 @@ export async function handleDocStart(request: Request): Promise<Response> {
   const pageCountRaw = form.get("pageCount");
   const pageCount =
     typeof pageCountRaw === "string" && /^\d+$/.test(pageCountRaw) ? Number(pageCountRaw) : undefined;
+  const validSize = validateScannedPdfUpload({
+    size: file.size,
+    mimeType: file.type || "application/pdf",
+    filename: file.name || "book.pdf",
+    pageCount,
+  });
+  if (!validSize.ok) {
+    return jsonError(validSize.error, 400);
+  }
+
+  const languageRaw = form.get("language");
+  const language = validateDocLanguage(typeof languageRaw === "string" && languageRaw ? languageRaw : "hi-IN");
+  if (!language.ok) {
+    return jsonError(language.error, 400);
+  }
+
   const bytes = Buffer.from(await file.arrayBuffer());
   const valid = validateScannedPdfUpload({
     size: bytes.byteLength,
@@ -70,12 +92,6 @@ export async function handleDocStart(request: Request): Promise<Response> {
   });
   if (!valid.ok) {
     return jsonError(valid.error, 400);
-  }
-
-  const languageRaw = form.get("language");
-  const language = validateDocLanguage(typeof languageRaw === "string" && languageRaw ? languageRaw : "hi-IN");
-  if (!language.ok) {
-    return jsonError(language.error, 400);
   }
 
   const fileHash = await sha256PrefixFromBytes(bytes);

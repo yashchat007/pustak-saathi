@@ -1,15 +1,20 @@
 import type { TranscribeResponse } from "@/lib/contracts";
-import { jsonError } from "@/lib/http";
+import { jsonError, rejectOversizedUpload } from "@/lib/http";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { SarvamRequestError, statusForSarvamError } from "@/lib/sarvam";
 import { transcribeSpokenAnswer } from "@/lib/dictate";
 import { isOutputLanguageId, parseOutputLanguage } from "@/lib/languages";
-import { filenameForAudio, normalizeAudioMime, validateAudioUpload } from "@/lib/stt";
+import { filenameForAudio, MAX_AUDIO_BYTES, normalizeAudioMime, validateAudioUpload } from "@/lib/stt";
 
 export async function POST(request: Request): Promise<Response> {
   const sameApp = requireSameAppRequest(request);
   if (!sameApp.ok) {
     return jsonError(sameApp.error, sameApp.status);
+  }
+
+  const oversized = rejectOversizedUpload(request, MAX_AUDIO_BYTES);
+  if (oversized) {
+    return oversized;
   }
 
   let form: FormData;
@@ -26,10 +31,9 @@ export async function POST(request: Request): Promise<Response> {
 
   const mimeType = normalizeAudioMime(file.type || "application/octet-stream");
   const filename = filenameForAudio(mimeType, file.name);
-  const bytes = Buffer.from(await file.arrayBuffer());
-  const valid = validateAudioUpload({ size: bytes.byteLength, mimeType, filename });
-  if (!valid.ok) {
-    return jsonError(valid.error, 400);
+  const validSize = validateAudioUpload({ size: file.size, mimeType, filename });
+  if (!validSize.ok) {
+    return jsonError(validSize.error, 400);
   }
 
   const engineRaw = form.get("engine");
@@ -39,6 +43,12 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("language must be one of the 10 supported Indian languages.", 400);
   }
   const language = parseOutputLanguage(languageRaw);
+
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const valid = validateAudioUpload({ size: bytes.byteLength, mimeType, filename });
+  if (!valid.ok) {
+    return jsonError(valid.error, 400);
+  }
 
   const quota = await consumePaidRouteQuota(request, "transcribe");
   if (!quota.ok) {

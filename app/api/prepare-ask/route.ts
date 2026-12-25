@@ -1,6 +1,7 @@
-import { jsonError, readJsonBody } from "@/lib/http";
+import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { bookAskPrepared, prepareBookForAsk } from "@/lib/qa";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
+import { statusForSarvamError } from "@/lib/sarvam";
 import { LONG_BOOK_ASK_CHARS, MAX_BOOK_CHARS } from "@/lib/text-utils";
 import { isFileHash } from "@/lib/validate";
 
@@ -14,7 +15,11 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(sameApp.error, sameApp.status);
   }
 
-  const body = await readJsonBody(request);
+  const parsedBody = await readJsonBodyOrResponse(request);
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+  const body = parsedBody.value;
   if (!isRecord(body)) {
     return jsonError("Request body must be a JSON object.", 400);
   }
@@ -40,6 +45,11 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(quota.error, quota.status);
   }
 
-  const result = await prepareBookForAsk(fileHash, text);
-  return Response.json({ ...result, cached: false });
+  try {
+    const result = await prepareBookForAsk(fileHash, text);
+    return Response.json({ ...result, cached: false });
+  } catch (error) {
+    const mapped = statusForSarvamError(error);
+    return jsonError(mapped.message, mapped.status);
+  }
 }

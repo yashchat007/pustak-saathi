@@ -224,10 +224,6 @@ async function ensureSchema(): Promise<boolean> {
   return state.schemaReady;
 }
 
-export async function isDatabaseAvailable(): Promise<boolean> {
-  return ensureSchema();
-}
-
 export async function query<T extends QueryResultRow>(
   text: string,
   params: unknown[] = [],

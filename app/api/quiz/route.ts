@@ -1,5 +1,5 @@
 import type { QuizResponse } from "@/lib/contracts";
-import { jsonError, readJsonBody } from "@/lib/http";
+import { jsonError, readJsonBodyOrResponse } from "@/lib/http";
 import { makeQuizQuestions, readCachedQuiz } from "@/lib/quiz";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
@@ -11,7 +11,12 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError(sameApp.error, sameApp.status);
   }
 
-  const parsed = validateQuizRequest(await readJsonBody(request));
+  const parsedBody = await readJsonBodyOrResponse(request);
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
+  const parsed = validateQuizRequest(parsedBody.value);
   if (!parsed.ok) {
     return jsonError(parsed.error, 400);
   }

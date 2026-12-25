@@ -9,6 +9,7 @@ import {
   rankChunksByEmbedding,
 } from "./embeddings";
 import { outputLanguage, parseOutputLanguage } from "./languages";
+import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 import { LONG_BOOK_ASK_CHARS, safeJsonParse } from "./text-utils";
 
@@ -311,19 +312,19 @@ function explainSystem(languageRaw?: string, retry = false): string {
     .join(" ");
 }
 
-function explainCacheKey(request: AskRequest, language: string): string {
-  return createHash("sha256")
-    .update(
-      [
-        request.fileHash,
-        language,
-        request.question,
-        request.previousQuestion ?? "",
-        request.previousAnswer ?? "",
-        request.previousQuote ?? "",
-      ].join("\n"),
-    )
-    .digest("hex");
+function askCacheKey(request: AskRequest, language: string, mode: "short" | "explain"): string {
+  const parts = [
+    request.fileHash,
+    language,
+    request.question,
+    request.previousQuestion ?? "",
+    request.previousAnswer ?? "",
+    request.previousQuote ?? "",
+  ];
+  if (mode === "short") {
+    parts.unshift("short");
+  }
+  return createHash("sha256").update(parts.join("\n")).digest("hex");
 }
 
 function isLongerExplanation(answer: string, previousAnswer?: string): boolean {
@@ -338,12 +339,10 @@ function isLongerExplanation(answer: string, previousAnswer?: string): boolean {
   return next !== previous && next.length > previous.length;
 }
 
-export async function readCachedExplainAnswer(request: AskRequest): Promise<AskResponse | null> {
-  if (request.mode !== "explain") {
-    return null;
-  }
+export async function readCachedAskAnswer(request: AskRequest): Promise<AskResponse | null> {
   const language = parseOutputLanguage(request.language);
-  const key = explainCacheKey(request, language);
+  const mode = request.mode === "explain" ? "explain" : "short";
+  const key = askCacheKey(request, language, mode);
   const memory = memoryExplain().get(key);
   const stored = memory ?? (await getCachedExplain(key));
   if (!stored) {
@@ -353,8 +352,13 @@ export async function readCachedExplainAnswer(request: AskRequest): Promise<AskR
   return { ...stored, tier: chooseQaTier(request.text) };
 }
 
-async function writeExplainCache(request: AskRequest, language: string, value: ExplainCacheValue): Promise<void> {
-  const key = explainCacheKey(request, language);
+async function writeAskCache(
+  request: AskRequest,
+  language: string,
+  mode: "short" | "explain",
+  value: ExplainCacheValue,
+): Promise<void> {
+  const key = askCacheKey(request, language, mode);
   memoryExplain().set(key, value);
   await saveCachedExplain(key, value);
 }
@@ -393,12 +397,14 @@ export async function prepareBookForAsk(
   if (chooseQaTier(text) === 1) {
     return { ready: true, needed: false };
   }
-  const chunks = await loadOrStoreChunks(fileHash, text);
-  if (await chunkEmbeddingsReady(fileHash, chunks.length)) {
-    return { ready: true, needed: true };
-  }
-  const vectors = await loadOrCreateChunkEmbeddings(fileHash, chunks);
-  return { ready: Boolean(vectors) || chunks.length > 0, needed: true };
+  return shareInflight(`prepare:${fileHash}`, async () => {
+    const chunks = await loadOrStoreChunks(fileHash, text);
+    if (await chunkEmbeddingsReady(fileHash, chunks.length)) {
+      return { ready: true, needed: true };
+    }
+    const vectors = await loadOrCreateChunkEmbeddings(fileHash, chunks);
+    return { ready: Boolean(vectors) || chunks.length > 0, needed: true };
+  });
 }
 
 export async function bookAskPrepared(fileHash: string, text: string): Promise<boolean> {
@@ -414,11 +420,9 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
   const mode = request.mode === "explain" ? "explain" : "short";
   const tier = chooseQaTier(request.text);
 
-  if (mode === "explain") {
-    const cached = await readCachedExplainAnswer({ ...request, mode: "explain" });
-    if (cached) {
-      return cached;
-    }
+  const cached = await readCachedAskAnswer({ ...request, mode });
+  if (cached) {
+    return cached;
   }
 
   let context = request.text;
@@ -433,16 +437,23 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
     context = rankChunksBm25(request.question, chunks).join("\n\n") || request.text.slice(0, QA_EXPLAIN_WINDOW);
   }
 
-  let parsed = await completeAsk(request, language, mode, context, false);
-  if (mode === "explain" && !isLongerExplanation(parsed.answer, request.previousAnswer)) {
-    parsed = await completeAsk(request, language, mode, context, true);
-  }
+  return shareInflight(`ask:${askCacheKey(request, language, mode)}`, async () => {
+    const again = await readCachedAskAnswer({ ...request, mode });
+    if (again) {
+      return again;
+    }
 
-  if (mode === "explain" && isLongerExplanation(parsed.answer, request.previousAnswer)) {
-    await writeExplainCache(request, language, parsed);
-  }
+    let parsed = await completeAsk(request, language, mode, context, false);
+    if (mode === "explain" && !isLongerExplanation(parsed.answer, request.previousAnswer)) {
+      parsed = await completeAsk(request, language, mode, context, true);
+    }
 
-  return { ...parsed, tier };
+    if (mode === "short" || (mode === "explain" && isLongerExplanation(parsed.answer, request.previousAnswer))) {
+      await writeAskCache(request, language, mode, parsed);
+    }
+
+    return { ...parsed, tier };
+  });
 }
 
 export function clearQaChunks(fileHash: string): void {

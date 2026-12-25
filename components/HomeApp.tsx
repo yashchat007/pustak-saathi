@@ -19,9 +19,12 @@ import type {
 } from "@/lib/contracts";
 import { sha256PrefixFromText } from "@/lib/hash";
 import {
+  EMPTY_PDF_TEXT,
   extractPdfText,
   hashPdfFile,
   PDF_READ_ERROR,
+  PDF_TOO_BIG,
+  pdfFitsSizeLimit,
   SCANNED_PDF_TOO_BIG,
   scannedPdfFitsLimits,
 } from "@/lib/pdf-client";
@@ -128,16 +131,24 @@ export function HomeApp() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     void fetch("/samples/manifest.json")
       .then((response) => response.json())
       .then((data: { samples?: SampleBook[] }) => {
-        setSamples(data.samples ?? []);
-        setUserId(getAnonymousUserId());
+        if (!cancelled) {
+          setSamples(data.samples ?? []);
+          setUserId(getAnonymousUserId());
+        }
       })
       .catch(() => {
-        setSamples([]);
-        setUserId(getAnonymousUserId());
+        if (!cancelled) {
+          setSamples([]);
+          setUserId(getAnonymousUserId());
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function resetBookState() {
@@ -257,7 +268,7 @@ export function HomeApp() {
     });
   }
 
-  async function readScannedPdf(file: File, pageCount: number, hash: string): Promise<string> {
+  async function readScannedPdf(file: File, pageCount: number, hash: string, gen: number): Promise<string> {
     const form = new FormData();
     form.append("file", file, file.name || "book.pdf");
     form.append("pageCount", String(pageCount));
@@ -276,6 +287,9 @@ export function HomeApp() {
 
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      if (!requestIsCurrent(gen)) {
+        throw new Error("Could not read the scanned PDF.");
+      }
       const statusResponse = await fetch(
         `/api/doc/status?job_id=${encodeURIComponent(started.job_id)}&hash=${encodeURIComponent(hash)}`,
       );
@@ -303,6 +317,14 @@ export function HomeApp() {
     setStatus({ kind: "working", message: "Reading the PDF in your browser..." });
 
     try {
+      if (file.size <= 0) {
+        setStatus({ kind: "error", message: EMPTY_PDF_TEXT });
+        return;
+      }
+      if (!pdfFitsSizeLimit(file)) {
+        setStatus({ kind: "error", message: PDF_TOO_BIG });
+        return;
+      }
       const hashed = await hashPdfFile(file);
       if (!requestIsCurrent(gen)) {
         return;
@@ -330,7 +352,7 @@ export function HomeApp() {
           let scanned = false;
           if (!extracted.usable && scannedPdfFitsLimits(file, extracted.pageCount)) {
             try {
-              bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
+              bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash, gen);
               scanned = true;
             } catch (error) {
               const fallback = fallbackExtractedText(extracted.text);
@@ -341,6 +363,10 @@ export function HomeApp() {
             }
           }
           if (!requestIsCurrent(gen)) {
+            return;
+          }
+          if (!bookTextValue.trim()) {
+            setStatus({ kind: "error", message: EMPTY_PDF_TEXT });
             return;
           }
           if (bookTextValue) {
@@ -388,7 +414,7 @@ export function HomeApp() {
         } else {
           setStatus({ kind: "working", message: "Reading the scanned PDF..." });
           try {
-            bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash);
+            bookTextValue = await readScannedPdf(file, extracted.pageCount, hashed.fileHash, gen);
             scanned = true;
           } catch (error) {
             const fallback = fallbackExtractedText(extracted.text);
@@ -402,6 +428,10 @@ export function HomeApp() {
       }
 
       if (!requestIsCurrent(gen)) {
+        return;
+      }
+      if (!bookTextValue.trim()) {
+        setStatus({ kind: "error", message: EMPTY_PDF_TEXT });
         return;
       }
       if (bookTextValue.length > MAX_BOOK_CHARS) {
