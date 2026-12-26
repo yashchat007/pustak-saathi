@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightIcon, TargetGoalIcon, htmlLangFor } from "@/components/Icons";
+import { ArrowRightIcon, htmlLangFor } from "@/components/Icons";
 import {
   GOAL_MINUTE_OPTIONS,
   getWeekDaysProgress,
@@ -9,6 +9,7 @@ import {
 } from "@/components/reading-goal";
 import { companionCopy } from "@/lib/companion-copy";
 import { OUTPUT_LANGUAGES } from "@/lib/languages";
+import { readerCopy } from "@/lib/reader-copy";
 
 type ResolutionCardProps = {
   state: ResolutionState;
@@ -36,9 +37,13 @@ export function ResolutionCard({
   onContinue,
 }: ResolutionCardProps) {
   const copy = companionCopy(language);
+  const rCopy = readerCopy(language);
   const anchorDate = parseDateStamp(todayStamp);
   const todayMinutes = todayStamp ? Math.round(state.dailyMinutes[todayStamp] ?? 0) : 0;
-  const goalPct = Math.min(100, Math.round((todayMinutes / Math.max(1, state.goalMinutes)) * 100));
+  const goalRatio = Math.min(1, todayMinutes / Math.max(1, state.goalMinutes));
+  const ringRadius = 34;
+  const circumference = 2 * Math.PI * ringRadius;
+  const dashOffset = circumference * (1 - goalRatio);
   const weekdays = anchorDate
     ? getWeekDaysProgress(state, anchorDate)
     : Array.from({ length: 7 }, (_, index) => ({
@@ -50,48 +55,42 @@ export function ResolutionCard({
       }));
   const last = state.lastBook;
   const lastLangMeta = last ? OUTPUT_LANGUAGES[last.language] : null;
-
-  function handleSpotMove(event: React.PointerEvent<HTMLElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
-  }
+  const completedTotal = Object.values(state.completedChapters ?? {}).reduce(
+    (sum, list) => sum + list.length,
+    0,
+  );
 
   return (
-    <section
-      className="resolution-card stagger-3"
-      aria-label={copy.resolutionBadge}
-      onPointerMove={handleSpotMove}
-    >
-      <div className="resolution-top">
-        <div className="resolution-heading-group">
-          <span className="resolution-badge">
-            <TargetGoalIcon size={13} />
-            <span>{copy.resolutionBadge}</span>
-          </span>
+    <section className="resolution-strip stagger-3" aria-label={copy.resolutionBadge}>
+      <div className="resolution-ring-wrap">
+        <svg className="goal-ring-svg" viewBox="0 0 84 84" aria-hidden="true">
+          <circle className="goal-ring-track" cx="42" cy="42" r={ringRadius} />
+          <circle
+            className={goalRatio >= 1 ? "goal-ring-fill is-complete" : "goal-ring-fill"}
+            cx="42"
+            cy="42"
+            r={ringRadius}
+            strokeDasharray={circumference}
+            strokeDashoffset={dashOffset}
+          />
+        </svg>
+        <div className="goal-ring-center">
+          <strong>{todayMinutes}</strong>
+          <span>/ {state.goalMinutes} {copy.minutesUnit}</span>
+        </div>
+      </div>
+
+      <div className="resolution-body">
+        <div className="resolution-head-line">
           <h2 className="resolution-title">{copy.resolutionTitle}</h2>
+          <span className="resolution-meta-line">
+            {rCopy.dailyRingLabel}
+            {completedTotal > 0 ? ` · ${completedTotal} ${rCopy.chaptersCompleted}` : ""}
+          </span>
         </div>
 
-        <div className="resolution-progress-pill">
-          <span className="resolution-today-label">{copy.todayMinutesLabel}:</span>
-          <strong>
-            {todayMinutes}/{state.goalMinutes}
-          </strong>
-          <span>{copy.minutesUnit}</span>
-        </div>
-      </div>
-
-      <div className="resolution-meter" aria-hidden="true">
-        <span
-          className={goalPct >= 100 ? "resolution-meter-fill is-complete" : "resolution-meter-fill"}
-          style={{ transform: `scaleX(${Math.max(0.03, goalPct / 100)})` }}
-        />
-      </div>
-
-      <div className="resolution-bottom">
-        <div className="resolution-goal-picker" role="group" aria-label={copy.dailyGoalLabel}>
-          <span className="resolution-sub-label">{copy.dailyGoalLabel}</span>
-          <div className="goal-pills">
+        <div className="resolution-controls-row">
+          <div className="goal-pills" role="group" aria-label={copy.dailyGoalLabel}>
             {GOAL_MINUTE_OPTIONS.map((mins) => {
               const active = state.goalMinutes === mins;
               return (
@@ -102,29 +101,28 @@ export function ResolutionCard({
                   aria-pressed={active}
                   onClick={() => onChangeGoal(mins)}
                 >
-                  {mins}
+                  {mins}m
                 </button>
               );
             })}
           </div>
-          <span className="resolution-unit">{copy.minutesUnit}</span>
-        </div>
 
-        <div className="weekday-dots" aria-hidden="true">
-          {weekdays.map((day) => (
-            <span
-              key={day.stamp}
-              className={[
-                "weekday-dot",
-                day.active ? "is-active" : "",
-                day.isToday ? "is-today" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {copy.weekdays[day.index]}
-            </span>
-          ))}
+          <div className="weekday-dots" aria-hidden="true">
+            {weekdays.map((day) => (
+              <span
+                key={day.stamp}
+                className={[
+                  "weekday-dot",
+                  day.active ? "is-active" : "",
+                  day.isToday ? "is-today" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {copy.weekdays[day.index]}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -137,6 +135,12 @@ export function ResolutionCard({
               {lastLangMeta ? (
                 <span className="script-tag" lang={htmlLangFor(last.language)}>
                   {lastLangMeta.nativeName}
+                </span>
+              ) : null}
+              {typeof last.chapterIdx === "number" ? (
+                <span className="continue-chapter-tag">
+                  {rCopy.chapterLabel} {last.chapterIdx + 1}
+                  {typeof last.pageIdx === "number" ? ` · p.${last.pageIdx + 1}` : ""}
                 </span>
               ) : null}
             </div>

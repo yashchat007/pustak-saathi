@@ -2,6 +2,7 @@
 
 import { FileDocIcon, UploadBookIcon } from "@/components/Icons";
 import { flowCopy } from "@/lib/flow-copy";
+import { readerCopy } from "@/lib/reader-copy";
 
 type UploadBoxProps = {
   disabled?: boolean;
@@ -12,6 +13,7 @@ type UploadBoxProps = {
 
 export function UploadBox({ disabled, fileName, language = "hi", onFile }: UploadBoxProps) {
   const copy = flowCopy(language);
+  const rCopy = readerCopy(language);
   return (
     <label
       className={fileName ? "dropzone has-file" : "dropzone"}
@@ -66,7 +68,7 @@ export function UploadBox({ disabled, fileName, language = "hi", onFile }: Uploa
         </span>
         <div className="dropzone-copy">
           <strong>{copy.uploadTitle}</strong>
-          <span className="dropzone-hint">{copy.uploadHint}</span>
+          <span className="dropzone-hint">{rCopy.uploadShortHint}</span>
         </div>
       </div>
       <div className="dropzone-actions">

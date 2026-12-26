@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   getCachedBook,
   getCachedLangBook,
@@ -5,7 +6,7 @@ import {
   saveLangEnglishSummary,
 } from "./cache";
 import type { TranslateRequest, TranslateResponse } from "./contracts";
-import { DEFAULT_OUTPUT_LANGUAGE, outputLanguage, parseOutputLanguage } from "./languages";
+import { DEFAULT_OUTPUT_LANGUAGE, isOutputLanguageId, outputLanguage, parseOutputLanguage } from "./languages";
 import {
   getMemoryEnglishSummary,
   getMemoryLangEnglishSummary,
@@ -62,6 +63,7 @@ async function translateChunk(
   text: string,
   sourceLanguage: string,
   model: "sarvam-translate:v1" | "mayura:v1",
+  targetLanguage = "en-IN",
 ): Promise<string> {
   const apiKey = readApiKey();
   const response = await sarvamFetch(SARVAM_TRANSLATE_URL, {
@@ -73,7 +75,7 @@ async function translateChunk(
     body: JSON.stringify({
       input: text,
       source_language_code: sourceLanguage,
-      target_language_code: "en-IN",
+      target_language_code: targetLanguage,
       model,
       mode: "formal",
     }),
@@ -197,4 +199,100 @@ export async function translateSummaryToEnglish(
 
     return { translated_text: english, cached: false };
   });
+}
+
+const MAX_PAGE_TRANSLATION_CACHE = 300;
+const pageTranslationCache = new Map<string, string>();
+
+function pageTranslationKey(request: TranslateRequest): string {
+  const target = parseOutputLanguage(request.targetLanguage ?? request.language);
+  const digest = createHash("sha256").update(request.text.trim()).digest("hex").slice(0, 16);
+  return `${request.fileHash ?? "anon"}:${target}:${digest}`;
+}
+
+function resolveSourceCode(raw?: string): string {
+  if (!raw || raw === "auto") {
+    return "auto";
+  }
+  if (raw === "en" || raw === "en-IN") {
+    return "en-IN";
+  }
+  if (isOutputLanguageId(raw)) {
+    return outputLanguage(raw).translateCode;
+  }
+  return raw;
+}
+
+export function readCachedPageTranslation(request: TranslateRequest): TranslateResponse | null {
+  const key = pageTranslationKey(request);
+  const hit = pageTranslationCache.get(key);
+  if (!hit) {
+    return null;
+  }
+  return { translated_text: hit, cached: true };
+}
+
+export async function translatePageText(request: TranslateRequest): Promise<TranslateResponse> {
+  const cached = readCachedPageTranslation(request);
+  if (cached) {
+    return cached;
+  }
+
+  const key = pageTranslationKey(request);
+  const targetLang = parseOutputLanguage(request.targetLanguage ?? request.language);
+  const targetCode = outputLanguage(targetLang).translateCode;
+  const sourceCode = resolveSourceCode(request.sourceLanguage);
+
+  return shareInflight(`translate:page:${key}`, async () => {
+    const again = readCachedPageTranslation(request);
+    if (again) {
+      return again;
+    }
+
+    const paragraphs = request.text
+      .replace(/\r\n/g, "\n")
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    if (paragraphs.length === 0) {
+      throw new SarvamRequestError("The page text is empty.", 400);
+    }
+
+    const translatedParas: string[] = [];
+    for (const para of paragraphs) {
+      const pieces = splitForSarvamTranslate(para);
+      const outPieces: string[] = [];
+      for (const piece of pieces) {
+        try {
+          outPieces.push(await translateChunk(piece, sourceCode, "sarvam-translate:v1", targetCode));
+        } catch (error) {
+          if (shouldSkipTranslateFallback(error)) {
+            throw error;
+          }
+          const mayuraPieces = splitForMayura(piece);
+          const mayuraOut: string[] = [];
+          for (const mp of mayuraPieces) {
+            mayuraOut.push(await translateChunk(mp, sourceCode, "mayura:v1", targetCode));
+          }
+          outPieces.push(mayuraOut.join(" ").trim());
+        }
+      }
+      translatedParas.push(outPieces.join(" ").trim());
+    }
+
+    const joined = translatedParas.join("\n\n").trim();
+    if (pageTranslationCache.size >= MAX_PAGE_TRANSLATION_CACHE) {
+      const oldest = pageTranslationCache.keys().next().value;
+      if (oldest) {
+        pageTranslationCache.delete(oldest);
+      }
+    }
+    pageTranslationCache.set(key, joined);
+    return { translated_text: joined, cached: false };
+  });
+}
+
+export function resetPageTranslationCacheForTests(): void {
+  pageTranslationCache.clear();
 }

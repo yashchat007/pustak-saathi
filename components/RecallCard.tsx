@@ -25,6 +25,7 @@ type RecallCardProps = {
   language?: string;
   demoInput?: string;
   demoResult?: RecallResponse | null;
+  scopeHint?: string;
   onReviewChange?: () => void;
   onRecallComplete?: (score: number) => void;
 };
@@ -37,6 +38,7 @@ export function RecallCard({
   language = "hi",
   demoInput,
   demoResult = null,
+  scopeHint,
   onReviewChange,
   onRecallComplete,
 }: RecallCardProps) {
@@ -317,7 +319,10 @@ export function RecallCard({
         <BrainRecallIcon size={17} className="section-icon is-lavender" />
         <h2>{copy.recallTitle}</h2>
       </div>
-      <p className="recall-subtitle">{copy.recallSubtitle}</p>
+      <p className="recall-subtitle">
+        {copy.recallSubtitle}
+        {scopeHint ? <span className="recall-scope-hint"> · {scopeHint}</span> : null}
+      </p>
 
       <div className="recall-dock">
         <label className="quiz-label sr-only" htmlFor={inputId}>

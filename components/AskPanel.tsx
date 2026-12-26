@@ -31,6 +31,7 @@ type AskPanelProps = {
   demoQuestion?: string;
   demoAnswer?: AskResponse | null;
   demoCharacterName?: string;
+  seededPassage?: { id: number; text: string } | null;
   onAnswerReady?: () => void;
   onPlayingChange?: (playing: boolean) => void;
 };
@@ -54,6 +55,7 @@ export function AskPanel({
   demoQuestion,
   demoAnswer = null,
   demoCharacterName,
+  seededPassage = null,
   onAnswerReady,
   onPlayingChange,
 }: AskPanelProps) {
@@ -80,6 +82,23 @@ export function AskPanel({
   const askGenRef = useRef(0);
   const askAbortRef = useRef<AbortController | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
+  const lastSeedIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!seededPassage || lastSeedIdRef.current === seededPassage.id) {
+      return;
+    }
+    lastSeedIdRef.current = seededPassage.id;
+    const excerpt = seededPassage.text.trim().slice(0, 220);
+    const frame = window.requestAnimationFrame(() => {
+      if (!mountedRef.current) {
+        return;
+      }
+      setAskStyle("study");
+      setQuestion(`"${excerpt}"`);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [seededPassage]);
 
   const effectiveStyle = demoMode ?? askStyle;
   const effectiveCharacterName = demoMode === "character" && demoCharacterName ? demoCharacterName : characterName;

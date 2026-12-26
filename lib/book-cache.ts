@@ -38,7 +38,7 @@ import {
 import { clearQaChunks } from "./qa";
 import { parseQuizValue } from "./quiz";
 import { cleanQuizQuestions, cleanUserFacingText } from "./script-clean";
-import { canReuseExtractedText, normalizePageMarkers } from "./text-utils";
+import { canReuseExtractedText, canonicalBookComparison, normalizePageMarkers } from "./text-utils";
 import { summaryAudioStorageHash } from "./tts";
 
 export { canReuseExtractedText };
@@ -147,8 +147,10 @@ export async function lookupBookCache(
 export async function storedExtractedTextMatches(fileHash: string, text: string): Promise<boolean> {
   const cached = await lookupBookCache(fileHash);
   const stored = cached.extractedText?.trim() || "";
-  const incoming = normalizePageMarkers(text.trim());
-  return Boolean(stored) && stored === incoming;
+  if (!stored) {
+    return false;
+  }
+  return canonicalBookComparison(stored) === canonicalBookComparison(text);
 }
 
 export async function lookupExtractedText(

@@ -164,6 +164,9 @@ export type TranslateRequest = {
   text: string;
   fileHash?: string;
   language?: string;
+  purpose?: "summary" | "page";
+  sourceLanguage?: string;
+  targetLanguage?: string;
 };
 
 export type TranslateResponse = {

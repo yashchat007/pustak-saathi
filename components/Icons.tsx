@@ -64,16 +64,43 @@ export function BrandMarkIcon({ className, size = 28 }: IconProps) {
       fill="none"
       aria-hidden="true"
     >
-      <rect width="32" height="32" rx="9" fill="#0A0A0C" />
+      <rect width="32" height="32" rx="9" fill="#111111" />
       <path
         d="M8 11.2C10.8 10 13.6 10.3 16 12.1C18.4 10.3 21.2 10 24 11.2V21.8C21.2 20.6 18.4 20.9 16 22.7C13.6 20.9 10.8 20.6 8 21.8V11.2Z"
-        stroke="#FFFFFF"
+        stroke="#FAF7F2"
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
-      <path d="M16 12.1V22.7" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="22.8" cy="8.4" r="2.6" fill="#EA580C" />
+      <path d="M16 12.1V22.7" stroke="#FAF7F2" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="22.8" cy="8.4" r="2.6" fill="#C8923A" />
     </svg>
+  );
+}
+
+export function ArrowLeftIcon({ className, size = 16 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M19 12H5" />
+      <path d="m11 18-6-6 6-6" />
+    </SvgBase>
+  );
+}
+
+export function XIcon({ className, size = 16 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </SvgBase>
+  );
+}
+
+export function BookOpenSmallIcon({ className, size = 16 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M2.5 5.5A4.5 4.5 0 0 1 7 4c2 0 3.7.8 5 2 1.3-1.2 3-2 5-2a4.5 4.5 0 0 1 4.5 1.5V19A4.5 4.5 0 0 0 17 17.5c-2 0-3.7.8-5 2-1.3-1.2-3-2-5-2A4.5 4.5 0 0 0 2.5 19Z" />
+      <path d="M12 6v13.5" />
+    </SvgBase>
   );
 }
 
@@ -569,11 +596,11 @@ export function InteractiveBookVisual({
       <svg className="book3d-ribbon" viewBox="0 0 220 42" fill="none">
         <defs>
           <linearGradient id="hero-silk-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#D95D39" stopOpacity="0.08" />
-            <stop offset="28%" stopColor="#D95D39" />
-            <stop offset="56%" stopColor="#E89F4C" />
-            <stop offset="84%" stopColor="#9C6B43" />
-            <stop offset="100%" stopColor="#9C6B43" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#DFB05A" stopOpacity="0.08" />
+            <stop offset="28%" stopColor="#DFB05A" />
+            <stop offset="56%" stopColor="#C8923A" />
+            <stop offset="84%" stopColor="#9E6E22" />
+            <stop offset="100%" stopColor="#9E6E22" stopOpacity="0.06" />
           </linearGradient>
         </defs>
         <path
@@ -598,13 +625,6 @@ export function InteractiveBookVisual({
           strokeLinecap="round"
         />
       </svg>
-
-      <span className="book3d-float-glyph is-a" lang={htmlLangFor(langId)}>
-        {glyph}
-      </span>
-      <span className="book3d-float-glyph is-b" lang={htmlLangFor(langId === "hi" ? "ta" : langId === "ta" ? "bn" : "hi")}>
-        {nextGlyph}
-      </span>
 
       <span className={flipped ? "book3d is-flipped" : "book3d"}>
         <span className="book3d-cover" />

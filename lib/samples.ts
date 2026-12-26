@@ -19,11 +19,17 @@ async function sampleIndex(): Promise<SampleIndex> {
   const byHash = new Map<string, string>();
   for (const file of SAMPLE_FILES) {
     const raw = await readFile(path.join(process.cwd(), "public", "samples", file), "utf8");
-    const text = normalizePageMarkers(raw.trim());
+    const rawTrimmed = raw.trim();
+    const lf = rawTrimmed.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const text = normalizePageMarkers(lf);
     if (!text) {
       continue;
     }
     byHash.set(await sha256PrefixFromText(text), text);
+    const rawNormalized = normalizePageMarkers(rawTrimmed);
+    if (rawNormalized && rawNormalized !== text) {
+      byHash.set(await sha256PrefixFromText(rawNormalized), text);
+    }
   }
   globalSamples.__pustakSamples = { byHash };
   return globalSamples.__pustakSamples;
