@@ -19,6 +19,7 @@ import { cleanUserFacingText } from "./script-clean";
 import { shareInflight } from "./inflight";
 import { createHindiChatCompletion } from "./sarvam";
 import { LONG_BOOK_ASK_CHARS, safeJsonParse } from "./text-utils";
+import { uiCopy } from "./ui-copy";
 
 export const QA_TIER1_CHARS = LONG_BOOK_ASK_CHARS;
 export const QA_CHUNK_CHARS = 800;
@@ -77,7 +78,7 @@ export function splitOverlappingChunks(
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .map((token) => token.trim())
     .filter((token) => token.length > 1);
 }
@@ -294,10 +295,11 @@ function shortSystem(languageRaw?: string): string {
     "Answer only from the book text.",
     'Return JSON only: {"answer":"...","quote":"...","found":true}.',
     `Write the answer in short ${lang.englishName} (${lang.nativeName}), using the native script.`,
-    "quote must be an exact source quote from the book.",
-    `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
-    `Write the answer in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
-    "Do not invent facts.",
+    "When the book text answers the question (directly or clearly from the described events), set found to true and copy a short exact verbatim sentence from the book text into quote.",
+    "Keep quote verbatim in the exact original language and script of the book text; never translate quote.",
+    `Only set found to false when the book text genuinely does not contain the answer; in that case leave quote empty and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    `Write the answer field in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
+    "Do not invent facts or quotes.",
   ].join(" ");
 }
 
@@ -312,13 +314,198 @@ function explainSystem(languageRaw?: string, retry = false): string {
     retry
       ? "The last reply copied the short answer. Write at least five new sentences and do not copy that short answer."
       : "",
-    "quote must be an exact source quote from the book.",
-    `If the book does not contain the answer, set found to false, leave quote empty, and say clearly in ${lang.englishName} that the book does not contain the answer.`,
-    `Write the explanation in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
-    "Do not invent facts.",
+    "When the book text answers the question, set found to true and copy a short exact verbatim sentence from the book text into quote.",
+    "Keep quote verbatim in the exact original language and script of the book text; never translate quote.",
+    `Only set found to false when the book text genuinely does not contain the answer; in that case leave quote empty and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    `Write the answer field in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
+    "Do not invent facts or quotes.",
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+const STOP_HINT_TOKENS = new Set([
+  "the", "and", "for", "with", "that", "this", "from", "what", "why", "who", "how", "when", "where", "does", "did", "was", "were", "are", "has", "have", "had", "into", "about",
+  "क्या", "क्यों", "कैसे", "कहाँ", "कौन", "कब", "किसने", "किसे", "का", "की", "के", "को", "में", "पर", "से", "ने", "और", "या", "है", "हैं", "था", "थे", "थी", "यह", "वह", "इस", "उस", "एक", "तो", "भी", "ही", "नहीं", "लिए", "कर", "दिया", "गया", "हुआ", "हुई",
+]);
+
+function stripOuterQuotes(value: string): string {
+  return value.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, "").trim();
+}
+
+function normalizeForLooseMatch(text: string): string {
+  return text
+    .replace(/[\s\u00A0]+/g, " ")
+    .replace(/[“”"'‘’`.,!?;:()[\]{}।॥\-\u2013\u2014]+/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+export function verifyQuoteInSource(quote: string, source: string): string {
+  const cleaned = stripOuterQuotes(quote);
+  if (!cleaned || cleaned.length < 4) {
+    return "";
+  }
+  const exactIndex = source.indexOf(cleaned);
+  if (exactIndex >= 0) {
+    return source.slice(exactIndex, exactIndex + cleaned.length).trim();
+  }
+  const looseIndex = indexIgnoringSpace(source, cleaned);
+  if (looseIndex >= 0) {
+    const targetLen = cleaned.replace(/\s+/g, " ").length;
+    let cursor = looseIndex;
+    let matched = 0;
+    while (cursor < source.length && matched < targetLen) {
+      if (/\s/.test(source[cursor] ?? "")) {
+        while (cursor < source.length && /\s/.test(source[cursor] ?? "")) {
+          cursor += 1;
+        }
+        matched += 1;
+      } else {
+        cursor += 1;
+        matched += 1;
+      }
+    }
+    return source.slice(looseIndex, cursor).trim();
+  }
+  const needleLoose = normalizeForLooseMatch(cleaned);
+  if (needleLoose.length >= 10) {
+    const sentences = splitSourceSentences(source);
+    for (const sentence of sentences) {
+      if (normalizeForLooseMatch(sentence).includes(needleLoose)) {
+        return sentence;
+      }
+    }
+  }
+  return "";
+}
+
+function splitSourceSentences(source: string): string[] {
+  const normalized = source.replace(/\r\n/g, "\n");
+  const lines = normalized
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !/^\[Page\s+\d+\]$/i.test(line));
+  const sentences: string[] = [];
+  for (const line of lines) {
+    const parts = line
+      .split(/(?<=[।.?!])\s+/)
+      .map((part) => part.trim())
+      .filter((part) => part.length >= 12);
+    if (parts.length > 0) {
+      sentences.push(...parts);
+    } else if (line.length >= 12) {
+      sentences.push(line);
+    }
+  }
+  return sentences;
+}
+
+export function findSupportingSentence(source: string, hints: string[]): string {
+  const sentences = splitSourceSentences(source);
+  if (sentences.length === 0) {
+    return "";
+  }
+  const hintTokens = new Set<string>();
+  for (const hint of hints) {
+    for (const token of tokenize(hint)) {
+      if (!STOP_HINT_TOKENS.has(token)) {
+        hintTokens.add(token);
+      }
+    }
+  }
+  if (hintTokens.size === 0) {
+    return "";
+  }
+
+  let bestSentence = "";
+  let bestScore = 0;
+  let bestShared = 0;
+  for (const sentence of sentences) {
+    const sentTokens = new Set(tokenize(sentence));
+    let shared = 0;
+    let longestShared = 0;
+    for (const token of hintTokens) {
+      if (sentTokens.has(token)) {
+        shared += 1;
+        if (token.length > longestShared) {
+          longestShared = token.length;
+        }
+      }
+    }
+    if (shared === 0) {
+      continue;
+    }
+    const minNeeded = hintTokens.size <= 2 ? 1 : 2;
+    if (shared < minNeeded) {
+      continue;
+    }
+    if (shared === 1 && longestShared < 4) {
+      continue;
+    }
+    const ratio = shared / Math.min(sentTokens.size || 1, hintTokens.size);
+    const score = shared * 2 + ratio;
+    if (score > bestScore || (score === bestScore && shared > bestShared)) {
+      bestScore = score;
+      bestShared = shared;
+      bestSentence = sentence;
+    }
+  }
+  return bestSentence;
+}
+
+export function looksLikeNotFoundAnswer(answer: string, languageRaw?: string): boolean {
+  const trimmed = answer.trim();
+  if (!trimmed) {
+    return true;
+  }
+  const id = parseOutputLanguage(languageRaw);
+  const localized = uiCopy(id).answerNotInBook.trim();
+  if (localized && (trimmed === localized || trimmed.includes(localized))) {
+    return true;
+  }
+  if (/(does not contain|not found in|not mentioned in|no mention of|cannot be answered from)/i.test(trimmed)) {
+    return true;
+  }
+  if (
+    /(इस किताब में.*नहीं मिला|किताब में.*उल्लेख नहीं|पुस्तक में.*उल्लेख नहीं|पाठ में.*जानकारी नहीं|उत्तर नहीं मिला|नहीं दिया गया है)/.test(trimmed)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function normalizeQaResult(
+  parsed: { answer: string; quote: string; found: boolean },
+  context: string,
+  languageRaw: string | undefined,
+  question: string,
+): { answer: string; quote: string; found: boolean } {
+  const id = parseOutputLanguage(languageRaw);
+  const notFoundText = uiCopy(id).answerNotInBook;
+  const answer = parsed.answer.trim();
+  const rawQuote = stripOuterQuotes(parsed.quote);
+  const verifiedQuote = verifyQuoteInSource(rawQuote, context);
+  const looksNotFound = looksLikeNotFoundAnswer(answer, id);
+
+  if (!parsed.found) {
+    if (verifiedQuote && !looksNotFound) {
+      return { answer, quote: verifiedQuote, found: true };
+    }
+    return { answer: notFoundText, quote: "", found: false };
+  }
+
+  if (!verifiedQuote && looksNotFound) {
+    return { answer: notFoundText, quote: "", found: false };
+  }
+
+  if (verifiedQuote) {
+    return { answer, quote: verifiedQuote, found: true };
+  }
+
+  const hints = rawQuote ? [rawQuote, answer, question] : [answer, question];
+  const recovered = findSupportingSentence(context, hints);
+  return { answer, quote: recovered, found: true };
 }
 
 function askCacheKey(request: AskRequest, language: string, mode: "short" | "explain"): string {
@@ -357,10 +544,11 @@ export async function readCachedAskAnswer(request: AskRequest): Promise<AskRespo
   if (!stored) {
     return null;
   }
-  memoryExplain().set(key, stored);
+  const normalized = normalizeQaResult(stored, request.text, language, request.question);
+  memoryExplain().set(key, normalized);
   return {
-    ...stored,
-    answer: presentAskAnswer(stored.answer, language, request.text),
+    ...normalized,
+    answer: normalized.found ? presentAskAnswer(normalized.answer, language, request.text) : normalized.answer,
     tier: chooseQaTier(request.text),
   };
 }
@@ -465,22 +653,23 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
     }
 
     let parsed = await completeAsk(request, language, mode, context, false);
-    if (mode === "explain" && !isLongerExplanation(parsed.answer, request.previousAnswer)) {
+    if (mode === "explain" && parsed.found && !isLongerExplanation(parsed.answer, request.previousAnswer)) {
       parsed = await completeAsk(request, language, mode, context, true);
     }
-    if (summaryHasUnexpectedDevanagari(parsed.answer, language)) {
+    if (parsed.found && summaryHasUnexpectedDevanagari(parsed.answer, language)) {
       parsed = await completeAsk(request, language, mode, context, true);
     }
-    parsed = {
-      ...parsed,
-      answer: presentAskAnswer(parsed.answer, language, request.text),
+    const normalized = normalizeQaResult(parsed, context, language, request.question);
+    const finalValue: ExplainCacheValue = {
+      ...normalized,
+      answer: normalized.found ? presentAskAnswer(normalized.answer, language, request.text) : normalized.answer,
     };
 
-    if (mode === "short" || (mode === "explain" && isLongerExplanation(parsed.answer, request.previousAnswer))) {
-      await writeAskCache(request, language, mode, parsed);
+    if (mode === "short" || !finalValue.found || (mode === "explain" && isLongerExplanation(finalValue.answer, request.previousAnswer))) {
+      await writeAskCache(request, language, mode, finalValue);
     }
 
-    return { ...parsed, tier };
+    return { ...finalValue, tier };
   });
 }
 

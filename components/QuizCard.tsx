@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -80,6 +80,15 @@ export function QuizCard({
   const [micRecording, setMicRecording] = useState(false);
   const verdictRef = useRef<GradeVerdict | null>(null);
   const micRef = useRef<MicButtonHandle>(null);
+  const mountedRef = useRef(true);
+  const checkingRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const current = questions[index];
   const copy = uiCopy(language);
@@ -130,6 +139,9 @@ export function QuizCard({
         }),
       });
       const data = (await response.json()) as { stored?: boolean };
+      if (!mountedRef.current) {
+        return;
+      }
       if (!response.ok || data.stored === false) {
         onProgressWarning(bilingual(copy.missedNotSaved, "Missed questions could not be saved to the database."));
       } else {
@@ -137,15 +149,19 @@ export function QuizCard({
       }
       onReviewChange?.();
     } catch {
+      if (!mountedRef.current) {
+        return;
+      }
       onProgressWarning(bilingual(copy.missedNotSaved, "Missed questions could not be saved to the database."));
       onReviewChange?.();
     }
   }
 
   async function onCheck() {
-    if (!current || busy || verdict) {
+    if (!current || checkingRef.current || busy || verdict) {
       return;
     }
+    checkingRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -153,6 +169,9 @@ export function QuizCard({
       if (micRef.current?.isRecording() || micRecording) {
         setMicStop((value) => value + 1);
         const transcript = await micRef.current?.stop();
+        if (!mountedRef.current) {
+          return;
+        }
         if (transcript?.trim()) {
           gradedAnswer = transcript.trim();
           setAnswer(transcript);
@@ -171,10 +190,16 @@ export function QuizCard({
           language,
         }),
       });
+      if (!mountedRef.current) {
+        return;
+      }
       if (!response.ok) {
         throw new Error(await readError(response, checkError, language));
       }
       const data = (await response.json()) as GradeResponse;
+      if (!mountedRef.current) {
+        return;
+      }
       verdictRef.current = data.verdict;
       setVerdict(data.verdict);
       setVerdicts((prev) => {
@@ -188,6 +213,9 @@ export function QuizCard({
         await saveMissed(current, gradedAnswer);
       }
     } catch (caught) {
+      if (!mountedRef.current) {
+        return;
+      }
       setError(
         isTimeoutError(caught)
           ? copy.requestTimeout
@@ -196,7 +224,10 @@ export function QuizCard({
             : checkError,
       );
     } finally {
-      setBusy(false);
+      checkingRef.current = false;
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   }
 

@@ -88,7 +88,23 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
       return;
     }
     if (audio.paused) {
-      setFailed(false);
+      const atEnd = audio.ended || (duration > 0 && currentTime >= duration - 0.15);
+      if (atEnd && parts > 1 && part > 0) {
+        playWhenReadyRef.current = true;
+        setCurrentTime(0);
+        setDuration(0);
+        setFailed(false);
+        setPart(0);
+        return;
+      }
+      if (atEnd) {
+        audio.currentTime = 0;
+        setCurrentTime(0);
+      }
+      if (failed) {
+        setFailed(false);
+        audio.load();
+      }
       void audio.play().catch(() => setFailed(true));
     } else {
       audio.pause();
