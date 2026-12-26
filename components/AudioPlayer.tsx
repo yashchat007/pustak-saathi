@@ -46,7 +46,9 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
   }, [onPlayingChange]);
 
   useEffect(() => {
+    const audio = audioRef.current;
     return () => {
+      audio?.pause();
       onPlayingChangeRef.current?.(false);
     };
   }, [hash]);

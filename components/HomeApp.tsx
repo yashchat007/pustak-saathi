@@ -605,6 +605,10 @@ export function HomeApp() {
         setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
         return;
       }
+      if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+        setStatus({ kind: "error", message: uiCopy(outputLanguageRef.current).pdfReadError });
+        return;
+      }
       if (!pdfFitsSizeLimit(file)) {
         setStatus({
           kind: "error",
@@ -759,11 +763,15 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
+      const lang = outputLanguageRef.current;
+      const fallback = uiCopy(lang).pdfReadError;
       const message = isTimeoutError(error)
-        ? copy.requestTimeout
+        ? uiCopy(lang).requestTimeout
         : error instanceof Error && error.message
-          ? error.message
-          : bilingual(copy.pdfReadError, "Could not read this PDF.");
+          ? error.message.includes("Could not read this PDF")
+            ? fallback
+            : userFacingError(error.message, lang, fallback)
+          : fallback;
       setStatus({ kind: "error", message });
     }
   }
@@ -780,10 +788,20 @@ export function HomeApp() {
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setAudio(null);
+    isAudioPlayingRef.current = false;
     setIsAudioPlaying(false);
     clearQuiz();
+    summaryReadRef.current = false;
+    audioListenedRef.current = false;
+    askedOnceRef.current = false;
+    quizDoneRef.current = false;
+    setSummaryRead(false);
+    setAudioListened(false);
     setAskedOnce(false);
     setQuizDone(false);
+    setReadProgress(0);
+    setCelebrationKind("none");
+    setCelebrationDismissed(false);
     setBookFocus("summary");
     setActiveSection("summary");
     setChapterNote("");
