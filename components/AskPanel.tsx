@@ -51,6 +51,20 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
   const longBook = bookText.length > LONG_BOOK_ASK_CHARS;
   const [preparing, setPreparing] = useState(longBook);
   const audioRequest = useRef(0);
+  const mountedRef = useRef(true);
+  const askInFlightRef = useRef(false);
+  const askGenRef = useRef(0);
+  const askAbortRef = useRef<AbortController | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      askAbortRef.current?.abort();
+      ttsAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!longBook) {
@@ -80,16 +94,24 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
   }, [fileHash, bookText, longBook]);
 
   async function ask(mode: "short" | "explain") {
-    const asked = mode === "explain" ? lastQuestion || question.trim() : question.trim();
-    if (!asked || busy || preparing) {
+    if (askInFlightRef.current || busy || preparing) {
       return;
     }
+    const asked = mode === "explain" ? lastQuestion || question.trim() : question.trim();
+    if (!asked) {
+      return;
+    }
+    askInFlightRef.current = true;
+    const gen = ++askGenRef.current;
     audioRequest.current += 1;
+    askAbortRef.current?.abort();
+    ttsAbortRef.current?.abort();
+    const controller = new AbortController();
+    askAbortRef.current = controller;
     setBusy(true);
     setBusyMode(mode);
     setError("");
     setAudio(null);
-    const controller = new AbortController();
     const timer = window.setTimeout(
       () => controller.abort(),
       longBook ? LONG_ASK_TIMEOUT_MS : ASK_TIMEOUT_MS,
@@ -106,17 +128,24 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
           mode,
           language,
           previousQuestion: lastQuestion,
-          previousAnswer: answer?.answer,
-          previousQuote: answer?.quote,
+          previousAnswer: answer?.found ? answer.answer : undefined,
+          previousQuote: answer?.found ? answer.quote : undefined,
         }),
       });
+      if (!mountedRef.current || gen !== askGenRef.current) {
+        return;
+      }
       if (!response.ok) {
         throw new Error(await readError(response, askError, language));
       }
       const data = (await response.json()) as AskResponse;
+      if (!mountedRef.current || gen !== askGenRef.current) {
+        return;
+      }
       if (
         mode === "explain" &&
-        answer &&
+        data.found &&
+        answer?.found &&
         data.answer.trim().length <= answer.answer.trim().length
       ) {
         throw new Error(
@@ -125,8 +154,13 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
       }
       setAnswer(data);
       setLastQuestion(asked);
-      onAnswerReady?.();
+      if (data.found) {
+        onAnswerReady?.();
+      }
     } catch (caught) {
+      if (!mountedRef.current || gen !== askGenRef.current) {
+        return;
+      }
       if (caught instanceof Error && caught.name === "AbortError") {
         setError(
           mode === "explain"
@@ -138,16 +172,26 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
       }
     } finally {
       window.clearTimeout(timer);
-      setBusy(false);
-      setBusyMode(null);
+      if (askAbortRef.current === controller) {
+        askAbortRef.current = null;
+      }
+      askInFlightRef.current = false;
+      if (mountedRef.current && gen === askGenRef.current) {
+        setBusy(false);
+        setBusyMode(null);
+      }
     }
   }
 
   async function playAnswer() {
-    if (!answer?.answer || busy) {
+    if (!answer?.found || !answer.answer || askInFlightRef.current || busy) {
       return;
     }
+    askInFlightRef.current = true;
     const gen = audioRequest.current;
+    ttsAbortRef.current?.abort();
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
     setBusy(true);
     setBusyMode("audio");
     setError("");
@@ -155,6 +199,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
       const response = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           text: answer.answer,
           fileHash,
@@ -163,31 +208,38 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
           language,
         }),
       });
-      if (gen !== audioRequest.current) {
+      if (!mountedRef.current || gen !== audioRequest.current) {
         return;
       }
       if (!response.ok) {
         throw new Error(await readError(response, speakError, language));
       }
       const data = (await response.json()) as TtsResponse;
-      if (gen !== audioRequest.current) {
+      if (!mountedRef.current || gen !== audioRequest.current) {
         return;
       }
       setAudio(data);
     } catch (caught) {
-      if (gen !== audioRequest.current) {
+      if (!mountedRef.current || gen !== audioRequest.current) {
+        return;
+      }
+      if (caught instanceof Error && caught.name === "AbortError") {
         return;
       }
       setError(caught instanceof Error ? caught.message : speakError);
     } finally {
-      if (gen === audioRequest.current) {
+      if (ttsAbortRef.current === controller) {
+        ttsAbortRef.current = null;
+      }
+      askInFlightRef.current = false;
+      if (mountedRef.current && gen === audioRequest.current) {
         setBusy(false);
         setBusyMode(null);
       }
     }
   }
 
-  const quoteLang = answer?.quote ? detectQuoteLang(answer.quote, language) : undefined;
+  const quoteLang = answer?.found && answer.quote ? detectQuoteLang(answer.quote, language) : undefined;
 
   return (
     <section className="rail-section ask-panel stack">
@@ -252,48 +304,48 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
             </div>
           ) : null}
 
-          <div className="ask-answer-block stack">
-            <p className="summary ask-answer-text">{answer.answer}</p>
+          {answer.found ? (
+            <div className="ask-answer-block stack">
+              <p className="summary ask-answer-text">{answer.answer}</p>
 
-            {answer.quote ? (
-              <figure className="quote-card">
-                <figcaption className="quote-source">
-                  <OpenBookQuoteIcon size={13} />
-                  <span className="quote-book-title">{title}</span>
-                </figcaption>
-                <blockquote className="quote" lang={quoteLang}>
-                  “{answer.quote}”
-                </blockquote>
-              </figure>
-            ) : null}
+              {answer.quote.trim() ? (
+                <figure className="quote-card">
+                  <figcaption className="quote-source">
+                    <OpenBookQuoteIcon size={13} />
+                    <span className="quote-book-title">{title}</span>
+                  </figcaption>
+                  <blockquote className="quote" lang={quoteLang}>
+                    “{answer.quote}”
+                  </blockquote>
+                </figure>
+              ) : null}
 
-            {!answer.found ? (
-              <p className="status">
-                {bilingual(copy.answerNotInBook, "The book does not contain this answer.")}
-              </p>
-            ) : null}
-
-            <div className="actions">
-              <button
-                className="button secondary btn-sm"
-                type="button"
-                disabled={busy}
-                onClick={() => void ask("explain")}
-              >
-                {busy && busyMode === "explain" ? <SpinnerIcon size={13} /> : null}
-                <span>{busy && busyMode === "explain" ? copy.explaining : copy.explainThis}</span>
-              </button>
-              <button
-                className="button secondary btn-sm"
-                type="button"
-                disabled={busy}
-                onClick={() => void playAnswer()}
-              >
-                {busy && busyMode === "audio" ? <SpinnerIcon size={13} /> : <HeadphonesIcon size={14} />}
-                <span>{copy.playAnswer}</span>
-              </button>
+              <div className="actions">
+                <button
+                  className="button secondary btn-sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void ask("explain")}
+                >
+                  {busy && busyMode === "explain" ? <SpinnerIcon size={13} /> : null}
+                  <span>{busy && busyMode === "explain" ? copy.explaining : copy.explainThis}</span>
+                </button>
+                <button
+                  className="button secondary btn-sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void playAnswer()}
+                >
+                  {busy && busyMode === "audio" ? <SpinnerIcon size={13} /> : <HeadphonesIcon size={14} />}
+                  <span>{copy.playAnswer}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <p className="status ask-not-found">
+              {bilingual(copy.answerNotInBook, "The book does not contain this answer.")}
+            </p>
+          )}
         </div>
       ) : null}
 

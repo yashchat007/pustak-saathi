@@ -602,14 +602,17 @@ export function HomeApp() {
 
     try {
       if (file.size <= 0) {
+        setFileName(undefined);
         setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
         return;
       }
       if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+        setFileName(undefined);
         setStatus({ kind: "error", message: uiCopy(outputLanguageRef.current).pdfReadError });
         return;
       }
       if (!pdfFitsSizeLimit(file)) {
+        setFileName(undefined);
         setStatus({
           kind: "error",
           message: bilingual(copy.pdfTooBig, "This PDF is too big to read (limit about 25 MB). Please upload a smaller part of the book, or try a sample book."),
@@ -663,6 +666,7 @@ export function HomeApp() {
             return;
           }
           if (!bookTextValue.trim()) {
+            setFileName(undefined);
             setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
             return;
           }
@@ -683,6 +687,7 @@ export function HomeApp() {
       if (cached?.extractedText && reuseCachedText) {
         const savedText = normalizePageMarkers(cached.extractedText);
         if (savedText.length > MAX_BOOK_CHARS) {
+          setFileName(undefined);
           setStatus({
             kind: "error",
             message: bilingual(copy.bookTooLong, "This book is too long for the current limit. Please upload a shorter PDF."),
@@ -708,6 +713,7 @@ export function HomeApp() {
         if (!scannedPdfFitsLimits(file, extracted.pageCount)) {
           const fallback = fallbackExtractedText(extracted.text);
           if (!fallback) {
+            setFileName(undefined);
             setStatus({
               kind: "error",
               message: bilingual(
@@ -738,10 +744,12 @@ export function HomeApp() {
         return;
       }
       if (!bookTextValue.trim()) {
+        setFileName(undefined);
         setStatus({ kind: "error", message: bilingual(copy.emptyPdf, "This PDF has no readable text.") });
         return;
       }
       if (bookTextValue.length > MAX_BOOK_CHARS) {
+        setFileName(undefined);
         setStatus({
           kind: "error",
           message: bilingual(copy.bookTooLong, "This book is too long for the current limit. Please upload a shorter PDF."),
@@ -763,6 +771,7 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
+      setFileName(undefined);
       const lang = outputLanguageRef.current;
       const fallback = uiCopy(lang).pdfReadError;
       const message = isTimeoutError(error)
@@ -941,6 +950,7 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
+      setFileName(undefined);
       const message = isTimeoutError(error)
         ? uiCopy(language).requestTimeout
         : error instanceof Error
@@ -991,6 +1001,7 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
+      setFileName(undefined);
       const message = isTimeoutError(error)
         ? copy.requestTimeout
         : error instanceof Error
@@ -1188,6 +1199,7 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
+      setFileName(undefined);
       const message = isTimeoutError(error)
         ? copy.requestTimeout
         : error instanceof Error
