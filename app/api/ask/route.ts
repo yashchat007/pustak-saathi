@@ -9,6 +9,7 @@ import { MAX_BOOK_CHARS } from "@/lib/text-utils";
 
 const MAX_ASK_QUESTION_CHARS = 500;
 const MAX_ASK_QUOTE_CHARS = 2_000;
+const MAX_CHARACTER_NAME_CHARS = 80;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -51,13 +52,25 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("language must be one of the 10 supported Indian languages.", 400);
   }
 
-  const mode = body.mode === "explain" ? "explain" : "short";
+  const mode =
+    body.mode === "explain"
+      ? "explain"
+      : body.mode === "character"
+        ? "character"
+        : "short";
   const previousQuestion =
     typeof body.previousQuestion === "string" ? body.previousQuestion.slice(0, MAX_ASK_QUESTION_CHARS) : undefined;
   const previousAnswer =
     typeof body.previousAnswer === "string" ? body.previousAnswer.slice(0, MAX_ASK_QUOTE_CHARS) : undefined;
   const previousQuote =
     typeof body.previousQuote === "string" ? body.previousQuote.slice(0, MAX_ASK_QUOTE_CHARS) : undefined;
+  const characterName =
+    typeof body.characterName === "string" ? body.characterName.trim().slice(0, MAX_CHARACTER_NAME_CHARS) : undefined;
+  const rawProgress = Number(body.readingProgress);
+  const readingProgress =
+    Number.isFinite(rawProgress) && rawProgress > 0
+      ? Math.max(10, Math.min(100, Math.round(rawProgress)))
+      : undefined;
   const language = typeof body.language === "string" ? body.language : undefined;
   const askRequest = {
     fileHash,
@@ -67,6 +80,8 @@ export async function POST(request: Request): Promise<Response> {
     previousQuestion,
     previousAnswer,
     previousQuote,
+    characterName,
+    readingProgress,
     language,
   } as const;
 

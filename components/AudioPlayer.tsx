@@ -12,6 +12,13 @@ type AudioPlayerProps = {
   language?: string;
   languageLabel?: string;
   onPlayingChange?: (playing: boolean) => void;
+  onPlaybackProgress?: (state: {
+    playing: boolean;
+    part: number;
+    parts: number;
+    currentTime: number;
+    duration: number;
+  }) => void;
 };
 
 const PLAYBACK_RATES = [0.85, 1, 1.25, 1.5] as const;
@@ -26,7 +33,14 @@ function formatTime(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPlayingChange }: AudioPlayerProps) {
+export function AudioPlayer({
+  hash,
+  parts,
+  language = "hi",
+  languageLabel,
+  onPlayingChange,
+  onPlaybackProgress,
+}: AudioPlayerProps) {
   const [part, setPart] = useState(0);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -36,6 +50,7 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playWhenReadyRef = useRef(false);
   const onPlayingChangeRef = useRef(onPlayingChange);
+  const onPlaybackProgressRef = useRef(onPlaybackProgress);
   const src = `/api/audio?hash=${encodeURIComponent(hash)}&part=${part}`;
   const label = languageLabel ?? audioPartLabel(language, part + 1, parts);
   const rate = PLAYBACK_RATES[rateIndex] ?? 1;
@@ -46,12 +61,23 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
   }, [onPlayingChange]);
 
   useEffect(() => {
+    onPlaybackProgressRef.current = onPlaybackProgress;
+  }, [onPlaybackProgress]);
+
+  useEffect(() => {
     const audio = audioRef.current;
     return () => {
       audio?.pause();
       onPlayingChangeRef.current?.(false);
+      onPlaybackProgressRef.current?.({
+        playing: false,
+        part: 0,
+        parts,
+        currentTime: 0,
+        duration: 0,
+      });
     };
-  }, [hash]);
+  }, [hash, parts]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -126,14 +152,28 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
     setRateIndex((current) => (current + 1) % PLAYBACK_RATES.length);
   }
 
+  function handleDeckSpotlight(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+    event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+  }
+
   return (
-    <div className={playing ? "player audio-deck is-playing" : "player audio-deck"}>
+    <div
+      className={playing ? "player audio-deck is-playing" : "player audio-deck"}
+      onPointerMove={handleDeckSpotlight}
+    >
       <div className="deck-head">
         <div className="deck-title">
           <HeadphonesIcon size={15} className="deck-head-icon" />
           <p className="deck-label">{label}</p>
         </div>
         <div className="deck-head-right">
+          <div className="deck-eq" aria-hidden="true">
+            {Array.from({ length: 12 }, (_, idx) => (
+              <span key={idx} style={{ animationDelay: `${(idx * 75) % 620}ms` }} />
+            ))}
+          </div>
           <AudioSilkRibbon playing={playing} />
           <button
             className="deck-rate-btn"
@@ -156,15 +196,48 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
         onPlay={() => {
           setPlaying(true);
           onPlayingChangeRef.current?.(true);
+          onPlaybackProgressRef.current?.({
+            playing: true,
+            part,
+            parts,
+            currentTime: audioRef.current?.currentTime ?? currentTime,
+            duration: audioRef.current?.duration || duration,
+          });
         }}
         onPause={() => {
           setPlaying(false);
           onPlayingChangeRef.current?.(false);
+          onPlaybackProgressRef.current?.({
+            playing: false,
+            part,
+            parts,
+            currentTime: audioRef.current?.currentTime ?? currentTime,
+            duration: audioRef.current?.duration || duration,
+          });
         }}
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onTimeUpdate={(event) => {
+          const nextTime = event.currentTarget.currentTime;
+          const nextDuration = event.currentTarget.duration || 0;
+          setCurrentTime(nextTime);
+          onPlaybackProgressRef.current?.({
+            playing: !event.currentTarget.paused,
+            part,
+            parts,
+            currentTime: nextTime,
+            duration: nextDuration,
+          });
+        }}
         onLoadedMetadata={(event) => {
           event.currentTarget.playbackRate = rate;
-          setDuration(event.currentTarget.duration || 0);
+          const nextDuration = event.currentTarget.duration || 0;
+          setDuration(nextDuration);
+          onPlaybackProgressRef.current?.({
+            playing: !event.currentTarget.paused,
+            part,
+            parts,
+            currentTime: event.currentTarget.currentTime,
+            duration: nextDuration,
+          });
         }}
         onEnded={() => {
           const next = nextAudioPart(part, parts);
@@ -176,6 +249,13 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
           } else {
             setPlaying(false);
             onPlayingChangeRef.current?.(false);
+            onPlaybackProgressRef.current?.({
+              playing: false,
+              part,
+              parts,
+              currentTime: duration,
+              duration,
+            });
           }
         }}
         onError={() => {
@@ -216,6 +296,13 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPla
               if (audio && Number.isFinite(nextTime)) {
                 audio.currentTime = nextTime;
                 setCurrentTime(nextTime);
+                onPlaybackProgressRef.current?.({
+                  playing,
+                  part,
+                  parts,
+                  currentTime: nextTime,
+                  duration,
+                });
               }
             }}
           />

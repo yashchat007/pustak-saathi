@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { AskPanel } from "@/components/AskPanel";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import {
@@ -13,14 +13,27 @@ import {
   FlameIcon,
   HeadphonesIcon,
   InteractiveBookVisual,
+  PlayDemoIcon,
   QuizCheckIcon,
   RefreshIcon,
   SparkAskIcon,
   SparkleBurstIcon,
   SpinnerIcon,
   TranslateIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
   htmlLangFor,
 } from "@/components/Icons";
+import { getDemoFixture } from "@/components/demo-script";
+import {
+  addReadingMinutes,
+  readResolutionState,
+  resolutionDateStamp,
+  saveLastBookState,
+  updateGoalMinutes,
+  type GoalMinutes,
+  type ResolutionState,
+} from "@/components/reading-goal";
 import {
   loopCompleteLabel,
   quizCelebrationLabel,
@@ -30,9 +43,14 @@ import {
   streakBadgeLabel,
   type ReadingStreakState,
 } from "@/components/reading-streak";
+import { RecallCard } from "@/components/RecallCard";
+import { ResolutionCard } from "@/components/ResolutionCard";
+import { ShareActions } from "@/components/ShareActions";
+import { isSoundMuted, playPageTurnSound, setSoundMuted as persistSoundMuted } from "@/components/ui-sound";
 import { QuizCard } from "@/components/QuizCard";
 import { ReviewMissed } from "@/components/ReviewMissed";
 import { UploadBox } from "@/components/UploadBox";
+import { companionCopy } from "@/lib/companion-copy";
 import type {
   BookCacheResponse,
   QuizQuestion,
@@ -76,10 +94,81 @@ import { flowCopy, userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy } from "@/lib/ui-copy";
 import { getAnonymousUserId } from "@/lib/user-id";
 
+const PAPER_TONE_KEY = "pustak_saathi_paper_tone_v1";
+type PaperTone = "day" | "mist" | "night";
+
+function readPaperTone(): PaperTone {
+  if (typeof window === "undefined") {
+    return "day";
+  }
+  try {
+    const raw = window.localStorage.getItem(PAPER_TONE_KEY);
+    if (raw === "mist" || raw === "night" || raw === "day") {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors in private browsing mode.
+  }
+  return "day";
+}
+
+function writePaperTone(tone: PaperTone) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(PAPER_TONE_KEY, tone);
+  } catch {
+    // Ignore storage errors in private browsing mode.
+  }
+}
+
+function handleTiltMove(event: ReactPointerEvent<HTMLElement>, maxDeg = 7) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const px = (event.clientX - rect.left) / Math.max(1, rect.width);
+  const py = (event.clientY - rect.top) / Math.max(1, rect.height);
+  event.currentTarget.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+  event.currentTarget.style.setProperty("--my", `${event.clientY - rect.top}px`);
+  event.currentTarget.style.setProperty("--rx", `${((0.5 - py) * maxDeg * 2).toFixed(2)}deg`);
+  event.currentTarget.style.setProperty("--ry", `${((px - 0.5) * maxDeg * 2).toFixed(2)}deg`);
+}
+
+function handleTiltLeave(event: ReactPointerEvent<HTMLElement>) {
+  event.currentTarget.style.setProperty("--rx", "0deg");
+  event.currentTarget.style.setProperty("--ry", "0deg");
+}
+
 type Status = {
   kind: "idle" | "working" | "ok" | "error";
   message: string;
 };
+
+type NarrationParagraph = Array<{ text: string; globalIdx: number }>;
+
+function splitNarrationParagraphs(text: string): {
+  paragraphs: NarrationParagraph[];
+  total: number;
+} {
+  const rawParas = text
+    .split(/\n{2,}/)
+    .map((para) => para.trim())
+    .filter(Boolean);
+  const paragraphs: NarrationParagraph[] = [];
+  let globalIdx = 0;
+  for (const para of rawParas) {
+    const pieces = para
+      .split(/(?<=[।.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const items: NarrationParagraph = [];
+    for (const piece of pieces.length > 0 ? pieces : [para]) {
+      items.push({ text: piece, globalIdx });
+      globalIdx += 1;
+    }
+    paragraphs.push(items);
+  }
+  return { paragraphs, total: globalIdx };
+}
 
 async function readError(
   response: Response,
@@ -162,12 +251,33 @@ export function HomeApp() {
     lastActiveDate: "",
     recentBookKeys: [],
   });
+  const [soundMuted, setSoundMuted] = useState(false);
+  const [paperTone, setPaperTone] = useState<PaperTone>("day");
+  const [resolution, setResolution] = useState<ResolutionState>({
+    goalMinutes: 15,
+    dailyMinutes: {},
+    lastBook: null,
+  });
+  const [todayStamp, setTodayStamp] = useState("");
+  const [playbackState, setPlaybackState] = useState({
+    playing: false,
+    part: 0,
+    parts: 1,
+    currentTime: 0,
+    duration: 0,
+  });
+  const [demoActive, setDemoActive] = useState(false);
+  const [demoStep, setDemoStep] = useState<0 | 1 | 2 | 3>(0);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const [demoNarrationIdx, setDemoNarrationIdx] = useState(0);
   const requestGen = useRef(0);
   const outputLanguageRef = useRef(outputLanguageId);
   const summarySectionRef = useRef<HTMLDivElement | null>(null);
-  const summaryTextRef = useRef<HTMLParagraphElement | null>(null);
+  const summaryTextRef = useRef<HTMLDivElement | null>(null);
+  const sentenceRefs = useRef<Map<number, HTMLSpanElement>>(new Map());
   const audioSectionRef = useRef<HTMLDivElement | null>(null);
   const askSectionRef = useRef<HTMLDivElement | null>(null);
+  const recallSectionRef = useRef<HTMLDivElement | null>(null);
   const quizSectionRef = useRef<HTMLDivElement | null>(null);
   const scrollLockUntilRef = useRef(0);
   const langPulseTimerRef = useRef<number | null>(null);
@@ -177,9 +287,41 @@ export function HomeApp() {
   const quizDoneRef = useRef(false);
   const isAudioPlayingRef = useRef(false);
   const fileHashRef = useRef<string | undefined>(fileHash);
+  const activeSampleIdRef = useRef<string | undefined>(undefined);
   const busy = status.kind === "working" || translateStatus.kind === "working";
   const copy = uiCopy(outputLanguageId);
   const flow = flowCopy(outputLanguageId);
+  const companion = companionCopy(outputLanguageId);
+  const demoFixture = useMemo(
+    () => (demoActive ? getDemoFixture(outputLanguageId) : null),
+    [demoActive, outputLanguageId],
+  );
+  const narration = useMemo(() => splitNarrationParagraphs(summary), [summary]);
+  const listeningPct = useMemo(() => {
+    if (demoActive && demoStep === 0 && narration.total > 0) {
+      return Math.round((((demoNarrationIdx % narration.total) + 1) / narration.total) * 100);
+    }
+    if (playbackState.playing && playbackState.duration > 0) {
+      const partRatio = Math.max(0, Math.min(1, playbackState.currentTime / playbackState.duration));
+      const overall = (playbackState.part + partRatio) / Math.max(1, playbackState.parts);
+      return Math.max(0, Math.min(100, Math.round(overall * 100)));
+    }
+    return 0;
+  }, [demoActive, demoStep, demoNarrationIdx, narration.total, playbackState]);
+  const activeSentenceIdx = useMemo(() => {
+    if (narration.total <= 0) {
+      return -1;
+    }
+    if (demoActive && demoStep === 0) {
+      return demoNarrationIdx % narration.total;
+    }
+    if (playbackState.playing && playbackState.duration > 0) {
+      const partRatio = Math.max(0, Math.min(1, playbackState.currentTime / playbackState.duration));
+      const overall = (playbackState.part + partRatio) / Math.max(1, playbackState.parts);
+      return Math.min(narration.total - 1, Math.max(0, Math.floor(overall * narration.total)));
+    }
+    return -1;
+  }, [demoActive, demoStep, demoNarrationIdx, narration.total, playbackState]);
 
   function clearQuiz() {
     setQuestions(null);
@@ -271,11 +413,27 @@ export function HomeApp() {
     }
   }, [triggerLoopIfComplete]);
 
+  const handlePlaybackProgress = useCallback(
+    (state: { playing: boolean; part: number; parts: number; currentTime: number; duration: number }) => {
+      setPlaybackState(state);
+    },
+    [],
+  );
+
+  const handleRecallComplete = useCallback(() => {
+    setResolution(addReadingMinutes(3));
+    setStreakCelebrateTick((value) => value + 1);
+    if (fileHashRef.current) {
+      setStreak(recordReadingSession(fileHashRef.current));
+    }
+  }, []);
+
   const handleQuizDone = useCallback(() => {
     quizDoneRef.current = true;
     setQuizDone(true);
     setActiveSection("quiz");
     setStreakCelebrateTick((value) => value + 1);
+    setResolution(addReadingMinutes(5));
     if (fileHashRef.current) {
       setStreak(recordReadingSession(fileHashRef.current));
     }
@@ -286,14 +444,89 @@ export function HomeApp() {
     }
   }, [triggerLoopIfComplete]);
 
+  function selectPaperTone(next: PaperTone) {
+    playPageTurnSound();
+    setPaperTone(next);
+    writePaperTone(next);
+  }
+
+  function toggleSoundMute() {
+    const next = !soundMuted;
+    setSoundMuted(next);
+    persistSoundMuted(next);
+    if (!next) {
+      playPageTurnSound();
+    }
+  }
+
+  function handleChangeGoal(mins: GoalMinutes) {
+    playPageTurnSound();
+    setResolution(updateGoalMinutes(mins));
+  }
+
+  function startDemo() {
+    playPageTurnSound();
+    beginRequest();
+    resetBookState();
+    const fixture = getDemoFixture(outputLanguageRef.current);
+    setDemoActive(true);
+    setDemoStep(0);
+    setDemoPaused(false);
+    setDemoNarrationIdx(0);
+    setFileName(fixture.bookTitle);
+    setFileHash(fixture.fileHash);
+    setBookText(fixture.bookText);
+    setSummary(fixture.summary);
+    setPickerExpanded(false);
+    setActiveSection("summary");
+    setBookFocus("summary");
+    setReadProgress(35);
+    setStatus({ kind: "idle", message: "" });
+  }
+
+  function exitDemo() {
+    playPageTurnSound();
+    setDemoActive(false);
+    setDemoPaused(false);
+    setDemoStep(0);
+    setDemoNarrationIdx(0);
+    resetBookState();
+    setFileName(undefined);
+    setStatus({ kind: "idle", message: "" });
+  }
+
+  function goToDemoStep(next: 0 | 1 | 2 | 3) {
+    playPageTurnSound();
+    setDemoStep(next);
+    if (next === 0) {
+      setDemoNarrationIdx(0);
+      setActiveSection("summary");
+      setBookFocus("summary");
+      window.requestAnimationFrame(() => {
+        summarySectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    } else if (next === 1 || next === 2) {
+      setActiveSection("ask");
+      window.requestAnimationFrame(() => {
+        askSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    } else {
+      window.requestAnimationFrame(() => {
+        recallSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    }
+  }
+
   function jumpToSection(target: "summary" | "audio" | "ask" | "quiz") {
     scrollLockUntilRef.current = Date.now() + 650;
     setActiveSection(target);
     if (target === "quiz" && bookFocus !== "quiz") {
+      playPageTurnSound();
       setFlipDir("forward");
       setBookFocus("quiz");
       setFlipTick((value) => value + 1);
     } else if ((target === "summary" || target === "audio") && bookFocus !== "summary") {
+      playPageTurnSound();
       setFlipDir("back");
       setBookFocus("summary");
       setFlipTick((value) => value + 1);
@@ -389,6 +622,57 @@ export function HomeApp() {
   }, [summary, outputLanguageId, readingScale, markSummaryRead]);
 
   useEffect(() => {
+    if (activeSentenceIdx < 0) {
+      return;
+    }
+    if (!playbackState.playing && !(demoActive && demoStep === 0)) {
+      return;
+    }
+    const el = sentenceRefs.current.get(activeSentenceIdx);
+    if (!el) {
+      return;
+    }
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [activeSentenceIdx, playbackState.playing, demoActive, demoStep]);
+
+  useEffect(() => {
+    if (!demoActive || demoPaused) {
+      return;
+    }
+    let ticks = 0;
+    const id = window.setInterval(() => {
+      ticks += 1;
+      setDemoNarrationIdx((prev) => prev + 1);
+      if (ticks % 3 === 0) {
+        setDemoStep((prev) => {
+          if (prev >= 3) {
+            return 3;
+          }
+          const next = (prev + 1) as 0 | 1 | 2 | 3;
+          window.requestAnimationFrame(() => {
+            if (next === 1 || next === 2) {
+              setActiveSection("ask");
+              askSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            } else if (next === 3) {
+              recallSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+          });
+          return next;
+        });
+      }
+    }, 2200);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [demoActive, demoPaused, demoStep]);
+
+  useEffect(() => {
     let cancelled = false;
     void clientFetch("/samples/manifest.json")
       .then((response) => response.json())
@@ -397,6 +681,10 @@ export function HomeApp() {
           setSamples(data.samples ?? []);
           setUserId(getAnonymousUserId());
           setStreak(readReadingStreak());
+          setSoundMuted(isSoundMuted());
+          setPaperTone(readPaperTone());
+          setResolution(readResolutionState());
+          setTodayStamp(resolutionDateStamp());
         }
       })
       .catch(() => {
@@ -404,6 +692,10 @@ export function HomeApp() {
           setSamples([]);
           setUserId(getAnonymousUserId());
           setStreak(readReadingStreak());
+          setSoundMuted(isSoundMuted());
+          setPaperTone(readPaperTone());
+          setResolution(readResolutionState());
+          setTodayStamp(resolutionDateStamp());
         }
       });
     return () => {
@@ -516,6 +808,14 @@ export function HomeApp() {
       return;
     }
     setStreak(recordReadingSession(hash));
+    setResolution(
+      saveLastBookState({
+        title,
+        sampleId: activeSampleIdRef.current,
+        language,
+        readProgress: 20,
+      }),
+    );
     if (cached.questions) {
       setAudioFailed(false);
       setQuizFailed(false);
@@ -595,6 +895,8 @@ export function HomeApp() {
   }
 
   async function onFile(file: File) {
+    activeSampleIdRef.current = undefined;
+    setDemoActive(false);
     resetBookState();
     const gen = beginRequest();
     setFileName(file.name);
@@ -941,6 +1243,14 @@ export function HomeApp() {
       setSummary(finalSummary);
       setPickerExpanded(false);
       setStreak(recordReadingSession(hash));
+      setResolution(
+        saveLastBookState({
+          title,
+          sampleId: activeSampleIdRef.current,
+          language,
+          readProgress: 20,
+        }),
+      );
       setStatus({
         kind: "working",
         message: uiCopy(language).makingQuiz,
@@ -1020,6 +1330,17 @@ export function HomeApp() {
   }
 
   async function onOutputLanguage(next: OutputLanguageId) {
+    if (demoActive) {
+      outputLanguageRef.current = next;
+      setOutputLanguageId(next);
+      const fixture = getDemoFixture(next);
+      setFileName(fixture.bookTitle);
+      setFileHash(fixture.fileHash);
+      setBookText(fixture.bookText);
+      setSummary(fixture.summary);
+      setDemoNarrationIdx(0);
+      return;
+    }
     const gen = beginRequest();
     outputLanguageRef.current = next;
     setOutputLanguageId(next);
@@ -1152,11 +1473,18 @@ export function HomeApp() {
     });
   }
 
-  async function onSample(sample: SampleBook) {
+  async function onSample(sample: SampleBook, overrideLang?: OutputLanguageId) {
+    activeSampleIdRef.current = sample.id;
+    setDemoActive(false);
     resetBookState();
+    const targetLang = overrideLang ?? outputLanguageId;
+    if (overrideLang && overrideLang !== outputLanguageId) {
+      outputLanguageRef.current = overrideLang;
+      setOutputLanguageId(overrideLang);
+    }
     const gen = beginRequest();
     setFileName(sample.title);
-    setStatus({ kind: "working", message: flow.loadingSample });
+    setStatus({ kind: "working", message: flowCopy(targetLang).loadingSample });
     try {
       const response = await clientFetch(sample.file);
       if (!requestIsCurrent(gen)) {
@@ -1180,12 +1508,12 @@ export function HomeApp() {
         return;
       }
       setFileHash(hash);
-      const cached = await loadCachedBook(hash);
+      const cached = await loadCachedBook(hash, targetLang);
       if (!requestIsCurrent(gen)) {
         return;
       }
       if (cached?.summary) {
-        await continueCachedBook({ ...cached, extractedText: cached.extractedText || text }, hash, sample.title, outputLanguageId, gen);
+        await continueCachedBook({ ...cached, extractedText: cached.extractedText || text }, hash, sample.title, targetLang, gen);
         return;
       }
       setBookText(text);
@@ -1194,7 +1522,7 @@ export function HomeApp() {
       if (!requestIsCurrent(gen)) {
         return;
       }
-      await runSummary(text, hash, sample.title, outputLanguageId, gen);
+      await runSummary(text, hash, sample.title, targetLang, gen);
     } catch (error) {
       if (!requestIsCurrent(gen)) {
         return;
@@ -1354,6 +1682,22 @@ export function HomeApp() {
     });
   }
 
+  function handleContinueReading() {
+    playPageTurnSound();
+    const last = resolution.lastBook;
+    if (!last) {
+      return;
+    }
+    if (last.sampleId) {
+      const match = samples.find((item) => item.id === last.sampleId);
+      if (match) {
+        void onSample(match, last.language);
+        return;
+      }
+    }
+    document.querySelector(".book-stage")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   const activeLanguage = OUTPUT_LANGUAGES[outputLanguageId];
   const showStreak = shouldShowStreakBadge(streak);
   const quizAvailable = Boolean(summary && questions && quizLanguage === outputLanguageId && fileName && userId);
@@ -1416,11 +1760,24 @@ export function HomeApp() {
                 </span>
               ) : null}
               <button
+                type="button"
+                className={soundMuted ? "sound-toggle is-muted" : "sound-toggle"}
+                aria-pressed={!soundMuted}
+                aria-label={soundMuted ? companion.soundOff : companion.soundOn}
+                title={soundMuted ? companion.soundOff : companion.soundOn}
+                onClick={toggleSoundMute}
+              >
+                {soundMuted ? <VolumeOffIcon size={15} /> : <VolumeOnIcon size={15} />}
+              </button>
+              <button
                 className={showReview ? "review-toggle is-active" : "review-toggle"}
                 type="button"
                 disabled={busy}
                 aria-pressed={showReview}
-                onClick={() => setShowReview((value) => !value)}
+                onClick={() => {
+                  playPageTurnSound();
+                  setShowReview((value) => !value);
+                }}
               >
                 <BookmarkReviewIcon size={15} />
                 <span>{copy.reviewMissed}</span>
@@ -1562,24 +1919,42 @@ export function HomeApp() {
           {!summary ? (
             <>
               <div className="hero stagger-1">
-                <InteractiveBookVisual
-                  playing={isAudioPlaying}
-                  active={heroWavePreview}
-                  flipped={heroPageFlipped}
-                  langPulse={langPulse}
-                  language={outputLanguageId}
-                  onClick={() => {
-                    setHeroPageFlipped((value) => !value);
-                    setHeroWavePreview((value) => !value);
-                  }}
-                  ariaLabel={copy.listen}
-                />
+                <div
+                  className="hero-book-stage"
+                  onPointerMove={(event) => handleTiltMove(event, 9)}
+                  onPointerLeave={handleTiltLeave}
+                >
+                  <InteractiveBookVisual
+                    playing={isAudioPlaying}
+                    active={heroWavePreview}
+                    flipped={heroPageFlipped}
+                    langPulse={langPulse}
+                    language={outputLanguageId}
+                    onClick={() => {
+                      playPageTurnSound();
+                      setHeroPageFlipped((value) => !value);
+                      setHeroWavePreview((value) => !value);
+                    }}
+                    ariaLabel={copy.listen}
+                  />
+                </div>
                 <p className="eyebrow">
                   <span className="eyebrow-dot" aria-hidden="true" />
                   <span>{flow.eyebrow}</span>
                 </p>
                 <h1>Pustak Saathi</h1>
                 <p className="lede">{flow.lede}</p>
+                <div className="hero-actions">
+                  <button
+                    type="button"
+                    className="demo-launch-btn"
+                    disabled={busy}
+                    onClick={startDemo}
+                  >
+                    <PlayDemoIcon size={16} />
+                    <span>{companion.watchDemo}</span>
+                  </button>
+                </div>
               </div>
 
               <section className="language-strip stagger-2" aria-label={copy.outputLanguage}>
@@ -1610,6 +1985,15 @@ export function HomeApp() {
                   })}
                 </div>
               </section>
+
+              <ResolutionCard
+                state={resolution}
+                todayStamp={todayStamp}
+                language={outputLanguageId}
+                busy={busy}
+                onChangeGoal={handleChangeGoal}
+                onContinue={handleContinueReading}
+              />
             </>
           ) : null}
 
@@ -1660,6 +2044,8 @@ export function HomeApp() {
                           className="sample-book-card"
                           type="button"
                           disabled={busy}
+                          onPointerMove={(event) => handleTiltMove(event, 4.5)}
+                          onPointerLeave={handleTiltLeave}
                           onClick={() => void onSample(sample)}
                         >
                           <span className="book-left">
@@ -1779,6 +2165,7 @@ export function HomeApp() {
               data-focus={bookFocus}
             >
               <article
+                data-paper={paperTone}
                 className={[
                   "reading-pane stack page-sheet",
                   bookFocus === "summary" && flipTick > 0 ? `is-flip-${flipDir}` : "",
@@ -1804,6 +2191,13 @@ export function HomeApp() {
                     }
                     style={{ transform: `scaleX(${Math.max(0.04, readProgress / 100)})` }}
                   />
+                  {listeningPct > 0 ? (
+                    <span
+                      className="listening-progress-fill"
+                      style={{ transform: `scaleX(${Math.max(0.02, listeningPct / 100)})` }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </div>
                 <div ref={summarySectionRef} className="workspace-anchor stack">
                   <div className="folio-head">
@@ -1882,6 +2276,26 @@ export function HomeApp() {
                           A+
                         </button>
                       </div>
+                      <div className="paper-tone-group" role="group" aria-label="Paper tone">
+                        {(["day", "mist", "night"] as const).map((tone) => (
+                          <button
+                            key={tone}
+                            type="button"
+                            className={paperTone === tone ? `paper-tone-dot is-${tone} is-active` : `paper-tone-dot is-${tone}`}
+                            aria-pressed={paperTone === tone}
+                            aria-label={tone}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              selectPaperTone(tone);
+                            }}
+                          />
+                        ))}
+                      </div>
+                      <ShareActions
+                        compact
+                        message={`${companion.shareBookText} ${fileName ?? "Pustak Saathi"}`}
+                        language={outputLanguageId}
+                      />
                     </div>
                   </div>
 
@@ -1904,11 +2318,42 @@ export function HomeApp() {
                         parts={audio.parts}
                         language={outputLanguageId}
                         onPlayingChange={handlePlayingChange}
+                        onPlaybackProgress={handlePlaybackProgress}
                       />
                     ) : null}
                   </div>
 
-                  <p ref={summaryTextRef} className="summary folio-summary" data-read-size={readingScale}>{summary}</p>
+                  {activeSentenceIdx >= 0 ? (
+                    <div className="narration-live-chip" aria-live="polite">
+                      <span className="narration-live-dot" aria-hidden="true" />
+                      <span>{companion.liveNarration}</span>
+                    </div>
+                  ) : null}
+
+                  <div ref={summaryTextRef} className="summary folio-summary" data-read-size={readingScale}>
+                    {narration.paragraphs.map((para, pIdx) => (
+                      <p key={pIdx} className="narration-para">
+                        {para.map((sentence) => {
+                          const isActive = sentence.globalIdx === activeSentenceIdx;
+                          return (
+                            <span
+                              key={sentence.globalIdx}
+                              ref={(node) => {
+                                if (node) {
+                                  sentenceRefs.current.set(sentence.globalIdx, node);
+                                } else {
+                                  sentenceRefs.current.delete(sentence.globalIdx);
+                                }
+                              }}
+                              className={isActive ? "narration-sentence is-active" : "narration-sentence"}
+                            >
+                              {sentence.text}{" "}
+                            </span>
+                          );
+                        })}
+                      </p>
+                    ))}
+                  </div>
 
                   {translateStatus.message ? (
                     <p
@@ -1950,8 +2395,48 @@ export function HomeApp() {
                       bookText={bookText}
                       title={fileName}
                       language={outputLanguageId}
+                      readingProgress={readProgress}
+                      demoMode={
+                        demoActive && demoStep === 1
+                          ? "study"
+                          : demoActive && demoStep === 2
+                            ? "character"
+                            : null
+                      }
+                      demoQuestion={
+                        demoFixture && demoStep === 1
+                          ? demoFixture.studyQuestion
+                          : demoFixture && demoStep === 2
+                            ? demoFixture.characterQuestion
+                            : undefined
+                      }
+                      demoAnswer={
+                        demoFixture && demoStep === 1
+                          ? demoFixture.studyAnswer
+                          : demoFixture && demoStep === 2
+                            ? demoFixture.characterAnswer
+                            : null
+                      }
+                      demoCharacterName={demoFixture && demoStep === 2 ? demoFixture.characterName : undefined}
                       onAnswerReady={handleAnswerReady}
                       onPlayingChange={handlePlayingChange}
+                    />
+                  ) : null}
+                </div>
+
+                <div ref={recallSectionRef} className="workspace-anchor recall-anchor">
+                  {summary && bookText && fileHash && fileName && (userId || demoActive) ? (
+                    <RecallCard
+                      key={`recall-${fileHash}-${outputLanguageId}-${demoActive ? "demo" : "live"}`}
+                      fileHash={fileHash}
+                      bookText={bookText}
+                      bookTitle={fileName}
+                      userId={userId || "demo"}
+                      language={outputLanguageId}
+                      demoInput={demoFixture && demoStep === 3 ? demoFixture.recallInput : undefined}
+                      demoResult={demoFixture && demoStep === 3 ? demoFixture.recallResult : null}
+                      onReviewChange={bumpReview}
+                      onRecallComplete={handleRecallComplete}
                     />
                   ) : null}
                 </div>
@@ -1982,6 +2467,49 @@ export function HomeApp() {
                   ) : null}
                 </div>
               </aside>
+            </div>
+          </div>
+        ) : null}
+
+        {demoActive ? (
+          <div className="demo-bar" role="region" aria-label={companion.demoBadge}>
+            <div className="demo-bar-meta">
+              <span className="demo-bar-badge">{companion.demoBadge}</span>
+              <span className="demo-bar-count">{demoStep + 1}/4</span>
+              <strong className="demo-bar-title">{companion.demoSteps[demoStep].title}</strong>
+              <span className="demo-bar-body">{companion.demoSteps[demoStep].body}</span>
+            </div>
+            <div className="demo-bar-controls">
+              <button
+                type="button"
+                className="demo-bar-btn"
+                disabled={demoStep === 0}
+                onClick={() => goToDemoStep(Math.max(0, demoStep - 1) as 0 | 1 | 2 | 3)}
+              >
+                {companion.demoPrev}
+              </button>
+              <button
+                type="button"
+                className="demo-bar-btn"
+                onClick={() => setDemoPaused((value) => !value)}
+              >
+                {demoPaused ? companion.demoResume : companion.demoPause}
+              </button>
+              <button
+                type="button"
+                className="demo-bar-btn is-primary"
+                disabled={demoStep === 3}
+                onClick={() => goToDemoStep(Math.min(3, demoStep + 1) as 0 | 1 | 2 | 3)}
+              >
+                {companion.demoNext}
+              </button>
+              <button
+                type="button"
+                className="demo-bar-btn is-exit"
+                onClick={exitDemo}
+              >
+                {companion.demoExit}
+              </button>
             </div>
           </div>
         ) : null}

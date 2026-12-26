@@ -13,7 +13,14 @@ import {
 } from "@/components/Icons";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
 import { quizCelebrationLabel, retakeQuizLabel } from "@/components/reading-streak";
+import { ShareActions } from "@/components/ShareActions";
+import {
+  playCelebrationSound,
+  playQuizCorrectSound,
+  playQuizWrongSound,
+} from "@/components/ui-sound";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
+import { companionCopy } from "@/lib/companion-copy";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
 import { userFacingError } from "@/lib/flow-copy";
 import { bilingual, questionProgress, uiCopy, verdictCopy } from "@/lib/ui-copy";
@@ -209,6 +216,11 @@ export function QuizCard({
       });
       const nextScore = score + scoreFor(data.verdict);
       setScore(nextScore);
+      if (data.verdict === "correct") {
+        playQuizCorrectSound();
+      } else {
+        playQuizWrongSound();
+      }
       if (data.verdict === "wrong") {
         await saveMissed(current, gradedAnswer);
       }
@@ -237,6 +249,7 @@ export function QuizCard({
     }
     if (index >= questions.length - 1) {
       setDone(true);
+      playCelebrationSound();
       void saveProgress(score);
       onReviewChange?.();
       onQuizDone?.();
@@ -326,6 +339,11 @@ export function QuizCard({
             <RefreshIcon size={14} />
             <span>{retakeQuizLabel(language)}</span>
           </button>
+
+          <ShareActions
+            message={`${companionCopy(language).shareQuizText} ${book} (${score}/${questions.length})`}
+            language={language}
+          />
         </div>
       </section>
     );
