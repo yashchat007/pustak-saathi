@@ -7244,3 +7244,12 @@ h3,
 .audio-deck:not(.player).is-playing {
   border-color: rgba(196, 144, 52, 0.55) !important;
 }
+
+/* Ensure bookshelf book-card titles/authors always include Noto Sans Devanagari + all 10 Indic Noto fonts regardless of active UI language */
+.cover-card .cover-title,
+.cover-card .cover-author,
+.continue-book-title,
+.topbar-book-title,
+.spread-book-name {
+  font-family: var(--font-display), var(--font-devanagari), "Noto Sans Devanagari", var(--font-bengali), "Noto Sans Bengali", var(--font-tamil), "Noto Sans Tamil", var(--font-telugu), "Noto Sans Telugu", var(--font-gujarati), "Noto Sans Gujarati", var(--font-kannada), "Noto Sans Kannada", var(--font-malayalam), "Noto Sans Malayalam", var(--font-gurmukhi), "Noto Sans Gurmukhi", var(--font-oriya), "Noto Sans Oriya", serif !important;
+}

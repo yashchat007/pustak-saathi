@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { POST as bookCachePost } from "../app/api/book-cache/route";
 import { POST as summarizePost } from "../app/api/summarize/route";
 import { POST as translatePost } from "../app/api/translate/route";
+import { findSupportingSentence } from "../lib/qa";
 import {
   getBookPosition,
   getCompletedChapters,
@@ -171,5 +172,14 @@ describe("localized section headings and on-demand page translation", () => {
       }),
     );
     assert.equal(res.status, 400);
+  });
+
+  it("does not split supporting quotes on abbreviations like Mr., Mrs., Ms., or Dr.", () => {
+    const excerpt =
+      '"My dear Mr. Bennet," said his lady to him one day, "have you heard that Netherfield Park is let at last?" "But it is," returned she; "for Mrs. Long has just been here, and she told me all about it."';
+    const quote = findSupportingSentence(excerpt, ["Mrs. Long", "Netherfield Park"]);
+    assert.ok(quote.includes("Mrs. Long has just been here"), `unexpected split quote: ${quote}`);
+    assert.equal(quote.trim().endsWith("Mr."), false);
+    assert.equal(quote.trim().endsWith("Mrs."), false);
   });
 });
