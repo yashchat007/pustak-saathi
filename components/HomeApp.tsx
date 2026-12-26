@@ -8,12 +8,28 @@ import {
   BookmarkReviewIcon,
   BookSpineIcon,
   BrandMarkIcon,
+  CheckMiniIcon,
+  ChevronDownIcon,
+  FlameIcon,
   HeadphonesIcon,
+  InteractiveBookVisual,
+  QuizCheckIcon,
   RefreshIcon,
+  SparkAskIcon,
+  SparkleBurstIcon,
   SpinnerIcon,
   TranslateIcon,
   htmlLangFor,
 } from "@/components/Icons";
+import {
+  loopCompleteLabel,
+  quizCelebrationLabel,
+  readReadingStreak,
+  recordReadingSession,
+  shouldShowStreakBadge,
+  streakBadgeLabel,
+  type ReadingStreakState,
+} from "@/components/reading-streak";
 import { QuizCard } from "@/components/QuizCard";
 import { ReviewMissed } from "@/components/ReviewMissed";
 import { UploadBox } from "@/components/UploadBox";
@@ -122,8 +138,45 @@ export function HomeApp() {
   const [outputLanguageId, setOutputLanguageId] = useState<OutputLanguageId>(DEFAULT_OUTPUT_LANGUAGE);
   const [audioFailed, setAudioFailed] = useState(false);
   const [quizFailed, setQuizFailed] = useState(false);
+  const [pickerExpanded, setPickerExpanded] = useState(true);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [heroWavePreview, setHeroWavePreview] = useState(false);
+  const [heroPageFlipped, setHeroPageFlipped] = useState(false);
+  const [langPulse, setLangPulse] = useState(false);
+  const [readingScale, setReadingScale] = useState<0 | 1 | 2 | 3>(1);
+  const [activeSection, setActiveSection] = useState<"summary" | "audio" | "ask" | "quiz">("summary");
+  const [bookFocus, setBookFocus] = useState<"summary" | "quiz">("summary");
+  const [flipDir, setFlipDir] = useState<"forward" | "back">("forward");
+  const [flipTick, setFlipTick] = useState(0);
+  const [summaryRead, setSummaryRead] = useState(false);
+  const [audioListened, setAudioListened] = useState(false);
+  const [askedOnce, setAskedOnce] = useState(false);
+  const [quizDone, setQuizDone] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
+  const [celebrationKind, setCelebrationKind] = useState<"none" | "quiz" | "loop">("none");
+  const [celebrationDismissed, setCelebrationDismissed] = useState(false);
+  const [streakCelebrateTick, setStreakCelebrateTick] = useState(0);
+  const [streak, setStreak] = useState<ReadingStreakState>({
+    totalSessions: 0,
+    streakDays: 0,
+    lastActiveDate: "",
+    recentBookKeys: [],
+  });
   const requestGen = useRef(0);
   const outputLanguageRef = useRef(outputLanguageId);
+  const summarySectionRef = useRef<HTMLDivElement | null>(null);
+  const summaryTextRef = useRef<HTMLParagraphElement | null>(null);
+  const audioSectionRef = useRef<HTMLDivElement | null>(null);
+  const askSectionRef = useRef<HTMLDivElement | null>(null);
+  const quizSectionRef = useRef<HTMLDivElement | null>(null);
+  const scrollLockUntilRef = useRef(0);
+  const langPulseTimerRef = useRef<number | null>(null);
+  const summaryReadRef = useRef(false);
+  const audioListenedRef = useRef(false);
+  const askedOnceRef = useRef(false);
+  const quizDoneRef = useRef(false);
+  const isAudioPlayingRef = useRef(false);
+  const fileHashRef = useRef<string | undefined>(fileHash);
   const busy = status.kind === "working" || translateStatus.kind === "working";
   const copy = uiCopy(outputLanguageId);
   const flow = flowCopy(outputLanguageId);
@@ -163,10 +216,177 @@ export function HomeApp() {
     setProgressWarning(message);
   }, []);
 
+  const triggerLoopIfComplete = useCallback((overrides?: Partial<{
+    summaryRead: boolean;
+    audioListened: boolean;
+    askedOnce: boolean;
+    quizDone: boolean;
+  }>) => {
+    const doneSummary = overrides?.summaryRead ?? summaryReadRef.current;
+    const doneAudio = overrides?.audioListened ?? audioListenedRef.current;
+    const doneAsk = overrides?.askedOnce ?? askedOnceRef.current;
+    const doneQuiz = overrides?.quizDone ?? quizDoneRef.current;
+    if (doneSummary && doneAudio && doneAsk && doneQuiz) {
+      setCelebrationKind("loop");
+      setCelebrationDismissed(false);
+      setStreakCelebrateTick((value) => value + 1);
+      if (fileHashRef.current) {
+        setStreak(recordReadingSession(fileHashRef.current));
+      }
+      return true;
+    }
+    return false;
+  }, []);
+
+  const markSummaryRead = useCallback(() => {
+    if (summaryReadRef.current) {
+      return;
+    }
+    summaryReadRef.current = true;
+    setSummaryRead(true);
+    triggerLoopIfComplete({ summaryRead: true });
+  }, [triggerLoopIfComplete]);
+
+  const handlePlayingChange = useCallback((playing: boolean) => {
+    isAudioPlayingRef.current = playing;
+    setIsAudioPlaying(playing);
+    if (playing) {
+      const wasDone = audioListenedRef.current;
+      audioListenedRef.current = true;
+      setAudioListened(true);
+      setActiveSection("audio");
+      if (!wasDone) {
+        triggerLoopIfComplete({ audioListened: true });
+      }
+    }
+  }, [triggerLoopIfComplete]);
+
+  const handleAnswerReady = useCallback(() => {
+    const wasDone = askedOnceRef.current;
+    askedOnceRef.current = true;
+    setAskedOnce(true);
+    setActiveSection("ask");
+    if (!wasDone) {
+      triggerLoopIfComplete({ askedOnce: true });
+    }
+  }, [triggerLoopIfComplete]);
+
+  const handleQuizDone = useCallback(() => {
+    quizDoneRef.current = true;
+    setQuizDone(true);
+    setActiveSection("quiz");
+    setStreakCelebrateTick((value) => value + 1);
+    if (fileHashRef.current) {
+      setStreak(recordReadingSession(fileHashRef.current));
+    }
+    const isFullLoop = triggerLoopIfComplete({ quizDone: true });
+    if (!isFullLoop) {
+      setCelebrationKind("quiz");
+      setCelebrationDismissed(false);
+    }
+  }, [triggerLoopIfComplete]);
+
+  function jumpToSection(target: "summary" | "audio" | "ask" | "quiz") {
+    scrollLockUntilRef.current = Date.now() + 650;
+    setActiveSection(target);
+    if (target === "quiz" && bookFocus !== "quiz") {
+      setFlipDir("forward");
+      setBookFocus("quiz");
+      setFlipTick((value) => value + 1);
+    } else if ((target === "summary" || target === "audio") && bookFocus !== "summary") {
+      setFlipDir("back");
+      setBookFocus("summary");
+      setFlipTick((value) => value + 1);
+    }
+    window.requestAnimationFrame(() => {
+      const refMap = {
+        summary: summarySectionRef.current,
+        audio: audioSectionRef.current,
+        ask: askSectionRef.current,
+        quiz: quizSectionRef.current,
+      };
+      refMap[target]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }
+
+  useEffect(() => {
+    fileHashRef.current = fileHash;
+  }, [fileHash]);
+
   useEffect(() => {
     outputLanguageRef.current = outputLanguageId;
     document.documentElement.lang = htmlLangFor(outputLanguageId);
   }, [outputLanguageId]);
+
+  useEffect(() => {
+    return () => {
+      if (langPulseTimerRef.current !== null) {
+        window.clearTimeout(langPulseTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!summary) {
+      return;
+    }
+    let shortTimer: number | null = null;
+    const measure = () => {
+      const el = summaryTextRef.current;
+      if (!el) {
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      const docTop = rect.top + window.scrollY;
+      const docBottom = docTop + rect.height;
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+
+      if (maxScroll <= 16) {
+        setReadProgress(100);
+        if (!summaryReadRef.current && shortTimer === null) {
+          shortTimer = window.setTimeout(() => {
+            shortTimer = null;
+            const currentMax = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            if (currentMax <= 16) {
+              markSummaryRead();
+            }
+          }, 3500);
+        }
+      } else {
+        if (shortTimer !== null) {
+          window.clearTimeout(shortTimer);
+          shortTimer = null;
+        }
+        const readStart = Math.max(0, docTop - 120);
+        const readEnd = Math.min(maxScroll, Math.max(readStart + 180, docBottom - window.innerHeight * 0.72));
+        const span = Math.max(1, readEnd - readStart);
+        const pct = Math.max(0, Math.min(100, Math.round(((window.scrollY - readStart) / span) * 100)));
+        setReadProgress(pct);
+        if (pct >= 72) {
+          markSummaryRead();
+        }
+      }
+
+      if (window.innerWidth > 980 && Date.now() > scrollLockUntilRef.current && !isAudioPlayingRef.current) {
+        const textTop = summaryTextRef.current?.getBoundingClientRect().top;
+        if (textTop !== undefined && textTop <= 180) {
+          setActiveSection((current) => (current === "audio" ? "summary" : current));
+        }
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(measure);
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (shortTimer !== null) {
+        window.clearTimeout(shortTimer);
+      }
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [summary, outputLanguageId, readingScale, markSummaryRead]);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,12 +396,14 @@ export function HomeApp() {
         if (!cancelled) {
           setSamples(data.samples ?? []);
           setUserId(getAnonymousUserId());
+          setStreak(readReadingStreak());
         }
       })
       .catch(() => {
         if (!cancelled) {
           setSamples([]);
           setUserId(getAnonymousUserId());
+          setStreak(readReadingStreak());
         }
       });
     return () => {
@@ -205,6 +427,22 @@ export function HomeApp() {
     setProgressWarning("");
     setAudioFailed(false);
     setQuizFailed(false);
+    setPickerExpanded(true);
+    isAudioPlayingRef.current = false;
+    setIsAudioPlaying(false);
+    summaryReadRef.current = false;
+    audioListenedRef.current = false;
+    askedOnceRef.current = false;
+    quizDoneRef.current = false;
+    setSummaryRead(false);
+    setAudioListened(false);
+    setAskedOnce(false);
+    setQuizDone(false);
+    setReadProgress(0);
+    setCelebrationKind("none");
+    setCelebrationDismissed(false);
+    setBookFocus("summary");
+    setActiveSection("summary");
   }
 
   async function saveExtractedText(hash: string, text: string, language?: string) {
@@ -243,8 +481,12 @@ export function HomeApp() {
     }
     if (cached.summary) {
       setSummary(cached.summary);
+      setPickerExpanded(false);
     } else {
       setSummary("");
+      setPickerExpanded(true);
+      isAudioPlayingRef.current = false;
+      setIsAudioPlaying(false);
     }
     if (cached.summaryEn) {
       setEnglishSummary(cached.summaryEn);
@@ -273,6 +515,7 @@ export function HomeApp() {
     if (!cached.summary) {
       return;
     }
+    setStreak(recordReadingSession(hash));
     if (cached.questions) {
       setAudioFailed(false);
       setQuizFailed(false);
@@ -537,7 +780,12 @@ export function HomeApp() {
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setAudio(null);
+    setIsAudioPlaying(false);
     clearQuiz();
+    setAskedOnce(false);
+    setQuizDone(false);
+    setBookFocus("summary");
+    setActiveSection("summary");
     setChapterNote("");
     setAudioFailed(false);
     setQuizFailed(false);
@@ -551,6 +799,7 @@ export function HomeApp() {
       if (cached) {
         if (cached.summary) {
           applyCachedBook(cached, language);
+          setStreak(recordReadingSession(hash));
 
           if (cached.questions) {
             setStatus({
@@ -663,6 +912,8 @@ export function HomeApp() {
         return;
       }
       setSummary(finalSummary);
+      setPickerExpanded(false);
+      setStreak(recordReadingSession(hash));
       setStatus({
         kind: "working",
         message: uiCopy(language).makingQuiz,
@@ -685,6 +936,7 @@ export function HomeApp() {
     if (!summary || !fileHash) {
       return;
     }
+    markSummaryRead();
     if (showEnglish) {
       setShowEnglish(false);
       setTranslateStatus({ kind: "idle", message: "" });
@@ -742,12 +994,35 @@ export function HomeApp() {
     const gen = beginRequest();
     outputLanguageRef.current = next;
     setOutputLanguageId(next);
+    setLangPulse(true);
+    if (langPulseTimerRef.current !== null) {
+      window.clearTimeout(langPulseTimerRef.current);
+    }
+    langPulseTimerRef.current = window.setTimeout(() => {
+      setLangPulse(false);
+      langPulseTimerRef.current = null;
+    }, 720);
     setSummary("");
     setEnglishSummary("");
     setShowEnglish(false);
     setTranslateStatus({ kind: "idle", message: "" });
     setAudio(null);
+    isAudioPlayingRef.current = false;
+    setIsAudioPlaying(false);
     clearQuiz();
+    summaryReadRef.current = false;
+    audioListenedRef.current = false;
+    askedOnceRef.current = false;
+    quizDoneRef.current = false;
+    setSummaryRead(false);
+    setAudioListened(false);
+    setAskedOnce(false);
+    setQuizDone(false);
+    setReadProgress(0);
+    setCelebrationKind("none");
+    setCelebrationDismissed(false);
+    setBookFocus("summary");
+    setActiveSection("summary");
     setChapterNote("");
     setAudioFailed(false);
     setQuizFailed(false);
@@ -1050,6 +1325,45 @@ export function HomeApp() {
   }
 
   const activeLanguage = OUTPUT_LANGUAGES[outputLanguageId];
+  const showStreak = shouldShowStreakBadge(streak);
+  const quizAvailable = Boolean(summary && questions && quizLanguage === outputLanguageId && fileName && userId);
+  const askAvailable = Boolean(summary && bookText && fileHash && fileName);
+  const constellationSteps = [
+    {
+      id: "summary" as const,
+      label: copy.summaryHeading,
+      done: summaryRead,
+      ready: Boolean(summary),
+      available: Boolean(summary),
+      Icon: BookSpineIcon,
+    },
+    {
+      id: "audio" as const,
+      label: copy.listen,
+      done: audioListened,
+      ready: Boolean(audio),
+      available: Boolean(summary),
+      Icon: HeadphonesIcon,
+    },
+    {
+      id: "ask" as const,
+      label: copy.ask,
+      done: askedOnce,
+      ready: askAvailable,
+      available: askAvailable,
+      Icon: SparkAskIcon,
+    },
+    {
+      id: "quiz" as const,
+      label: copy.quizTitle,
+      done: quizDone,
+      ready: quizAvailable,
+      available: quizAvailable,
+      Icon: QuizCheckIcon,
+    },
+  ];
+  const completedCount = constellationSteps.filter((step) => step.done).length;
+  const nextStepId = constellationSteps.find((step) => step.available && !step.done)?.id ?? null;
 
   return (
     <main className="shell">
@@ -1061,6 +1375,16 @@ export function HomeApp() {
               <span className="brand-wordmark">Pustak Saathi</span>
             </div>
             <div className="topbar-actions">
+              {showStreak ? (
+                <span
+                  key={streakCelebrateTick}
+                  className={streakCelebrateTick > 0 ? "streak-badge is-celebrating" : "streak-badge"}
+                  aria-label={streakBadgeLabel(outputLanguageId, streak)}
+                >
+                  <FlameIcon size={14} />
+                  <span>{streakBadgeLabel(outputLanguageId, streak)}</span>
+                </span>
+              ) : null}
               <button
                 className={showReview ? "review-toggle is-active" : "review-toggle"}
                 type="button"
@@ -1085,39 +1409,141 @@ export function HomeApp() {
         ) : null}
 
         {summary ? (
-          <section className="language-strip is-compact" aria-label={copy.outputLanguage}>
-            <div className="language-strip-head">
-              <span className="language-strip-label">{copy.outputLanguage}</span>
-              <span className="language-strip-scope">{flow.languageScope}</span>
-            </div>
-            <div className="language-rail" role="group" aria-label={copy.outputLanguage}>
-              {OUTPUT_LANGUAGE_IDS.map((id) => {
-                const meta = OUTPUT_LANGUAGES[id];
-                const isSelected = outputLanguageId === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className={isSelected ? "lang-pill is-active" : "lang-pill"}
-                    aria-pressed={isSelected}
-                    disabled={busy}
-                    onClick={() => void onOutputLanguage(parseOutputLanguage(id))}
-                  >
-                    <span className="lang-native" lang={htmlLangFor(id)}>
-                      {isSelected ? <span className="lang-active-dot" aria-hidden="true" /> : null}
-                      {meta.nativeName}
+          <>
+            <section className="language-strip is-compact" aria-label={copy.outputLanguage}>
+              <div className="language-strip-head">
+                <span className="language-strip-label">{copy.outputLanguage}</span>
+              </div>
+              <div className="language-rail" role="group" aria-label={copy.outputLanguage}>
+                {OUTPUT_LANGUAGE_IDS.map((id) => {
+                  const meta = OUTPUT_LANGUAGES[id];
+                  const isSelected = outputLanguageId === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={isSelected ? "lang-pill is-active" : "lang-pill"}
+                      aria-pressed={isSelected}
+                      disabled={busy}
+                      onClick={() => void onOutputLanguage(parseOutputLanguage(id))}
+                    >
+                      <span className="lang-native" lang={htmlLangFor(id)}>
+                        {isSelected ? <span className="lang-active-dot" aria-hidden="true" /> : null}
+                        {meta.nativeName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="active-book-bar">
+              <div className="active-book-left">
+                <InteractiveBookVisual
+                  compact
+                  playing={isAudioPlaying}
+                  language={outputLanguageId}
+                  onClick={() => jumpToSection("summary")}
+                  ariaLabel={copy.summaryHeading}
+                />
+                {fileName ? <span className="active-book-title">{fileName}</span> : null}
+                {status.kind === "ok" && status.message && !pickerExpanded ? (
+                  <span
+                    className="book-ready-dot"
+                    title={status.message}
+                    aria-label={status.message}
+                  />
+                ) : null}
+              </div>
+
+              <nav className="constellation" aria-label={copy.summaryHeading}>
+                {constellationSteps.map((step, idx) => {
+                  const isActive = activeSection === step.id;
+                  const isNext = nextStepId === step.id;
+                  const StepIcon = step.Icon;
+                  return (
+                    <span key={step.id} className="constellation-item">
+                      <button
+                        type="button"
+                        className={[
+                          "constellation-node",
+                          step.done ? "is-done" : "",
+                          step.ready && !step.done ? "is-ready" : "",
+                          isActive ? "is-active" : "",
+                          isNext ? "is-next" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        disabled={!step.available}
+                        aria-current={isActive ? "step" : undefined}
+                        aria-label={step.label}
+                        onClick={() => jumpToSection(step.id)}
+                      >
+                        <span className="constellation-badge" aria-hidden="true">
+                          {step.done ? <CheckMiniIcon size={11} /> : <StepIcon size={12} />}
+                        </span>
+                        <span className="constellation-label">{step.label}</span>
+                      </button>
+                      {idx < constellationSteps.length - 1 ? (
+                        <span
+                          className={step.done ? "constellation-line is-done" : "constellation-line"}
+                          aria-hidden="true"
+                        />
+                      ) : null}
                     </span>
-                  </button>
-                );
-              })}
+                  );
+                })}
+                <span
+                  className={completedCount === 4 ? "constellation-count is-complete" : "constellation-count"}
+                  aria-hidden="true"
+                >
+                  {completedCount}/4
+                </span>
+              </nav>
+
+              <div className="active-book-right">
+                {(status.kind === "working" || status.kind === "error") && status.message && !pickerExpanded ? (
+                  <span
+                    className={
+                      status.kind === "error"
+                        ? "book-inline-status is-error"
+                        : "book-inline-status"
+                    }
+                  >
+                    {status.kind === "working" ? <SpinnerIcon size={12} /> : null}
+                    <span>{status.message}</span>
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className={pickerExpanded ? "picker-toggle-btn is-expanded" : "picker-toggle-btn"}
+                  aria-expanded={pickerExpanded}
+                  onClick={() => setPickerExpanded((value) => !value)}
+                >
+                  <span>{flow.chooseAnotherPdf}</span>
+                  <ChevronDownIcon size={15} className="picker-toggle-chevron" />
+                </button>
+              </div>
             </div>
-          </section>
+          </>
         ) : null}
 
         <div className={summary ? "compact-upload-wrap" : "landing-stage"}>
           {!summary ? (
             <>
-              <div className="hero">
+              <div className="hero stagger-1">
+                <InteractiveBookVisual
+                  playing={isAudioPlaying}
+                  active={heroWavePreview}
+                  flipped={heroPageFlipped}
+                  langPulse={langPulse}
+                  language={outputLanguageId}
+                  onClick={() => {
+                    setHeroPageFlipped((value) => !value);
+                    setHeroWavePreview((value) => !value);
+                  }}
+                  ariaLabel={copy.listen}
+                />
                 <p className="eyebrow">
                   <span className="eyebrow-dot" aria-hidden="true" />
                   <span>{flow.eyebrow}</span>
@@ -1126,7 +1552,7 @@ export function HomeApp() {
                 <p className="lede">{flow.lede}</p>
               </div>
 
-              <section className="language-strip" aria-label={copy.outputLanguage}>
+              <section className="language-strip stagger-2" aria-label={copy.outputLanguage}>
                 <div className="language-strip-head">
                   <span className="language-strip-label">{copy.outputLanguage}</span>
                   <span className="language-strip-scope">{flow.languageScope}</span>
@@ -1157,217 +1583,376 @@ export function HomeApp() {
             </>
           ) : null}
 
-          <section className="book-stage">
-            <div className="book-stage-meta">
-              <label className="language-choice">
-                <span>{copy.scannedPdfLanguage}</span>
-                <select
-                  value={bookLanguage}
-                  disabled={busy}
-                  onChange={(event) => setBookLanguage(parseDocLanguage(event.target.value))}
-                >
-                  <option value="en-IN">English</option>
-                  {OUTPUT_LANGUAGE_IDS.map((id) => (
-                    <option key={id} value={OUTPUT_LANGUAGES[id].docCode}>
-                      {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {textLength !== undefined ? (
-                <p className="extracted-pill">
-                  {flow.extractedPrefix}: {textLength.toLocaleString()} {flow.characters}
-                  {pageCount !== undefined ? `, ${pageCount} ${pageCount === 1 ? flow.page : flow.pages}` : ""}.
-                </p>
-              ) : null}
-            </div>
-
-            <UploadBox disabled={busy} fileName={fileName} language={outputLanguageId} onFile={onFile} />
-
-            {!summary && samples.length > 0 ? (
-              <div className="sample-shelf">
-                <p className="shelf-heading">{flow.trySample}</p>
-                <div className="shelf-books">
-                  {samples.map((sample, sampleIdx) => (
-                    <button
-                      key={sample.id}
-                      className="sample-book-card"
-                      type="button"
+          <div
+            className={
+              summary && !pickerExpanded
+                ? "intake-collapsible is-collapsed"
+                : "intake-collapsible is-expanded"
+            }
+            aria-hidden={Boolean(summary && !pickerExpanded)}
+          >
+            <div className="intake-collapsible-inner">
+              <section className="book-stage stagger-3">
+                <div className="book-stage-meta">
+                  <label className="language-choice">
+                    <span>{copy.scannedPdfLanguage}</span>
+                    <select
+                      value={bookLanguage}
                       disabled={busy}
-                      onClick={() => void onSample(sample)}
+                      onChange={(event) => setBookLanguage(parseDocLanguage(event.target.value))}
                     >
-                      <span className="book-left">
-                        <span className={`book-cover-swatch is-${sampleIdx % 2}`} aria-hidden="true">
-                          <BookSpineIcon size={16} />
-                        </span>
-                        <span
-                          className={sample.language === "en" ? "book-cover-title is-latin" : "book-cover-title"}
-                        >
-                          {sample.title}
-                        </span>
-                      </span>
-                      <ArrowRightIcon size={16} className="book-arrow" />
-                    </button>
-                  ))}
+                      <option value="en-IN">English</option>
+                      {OUTPUT_LANGUAGE_IDS.map((id) => (
+                        <option key={id} value={OUTPUT_LANGUAGES[id].docCode}>
+                          {OUTPUT_LANGUAGES[id].englishName} ({OUTPUT_LANGUAGES[id].nativeName})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {textLength !== undefined ? (
+                    <p className="extracted-pill">
+                      {flow.extractedPrefix}: {textLength.toLocaleString()} {flow.characters}
+                      {pageCount !== undefined ? `, ${pageCount} ${pageCount === 1 ? flow.page : flow.pages}` : ""}.
+                    </p>
+                  ) : null}
                 </div>
-              </div>
-            ) : null}
 
-            <div className="stage-cta-row">
-              <button
-                className="button"
-                type="button"
-                disabled={busy || !bookText || Boolean(summary)}
-                onClick={() => void onSummarize()}
-              >
-                {status.kind === "working" ? <SpinnerIcon size={15} /> : null}
-                <span>{summary ? copy.summaryReadyButton : copy.getSummary}</span>
-              </button>
-            </div>
+                <UploadBox disabled={busy} fileName={fileName} language={outputLanguageId} onFile={onFile} />
 
-            {status.message || progressWarning ? (
-              <div className="stage-status-stack">
-                {status.message ? (
-                  <p
-                    className={`status ${
-                      status.kind === "error"
-                        ? "error"
-                        : status.kind === "ok"
-                          ? "ok"
-                          : status.kind === "working"
-                            ? "status-working"
-                            : ""
-                    }`}
-                  >
-                    {status.kind === "working" ? <SpinnerIcon size={14} /> : null}
-                    <span>{status.message}</span>
-                  </p>
+                {samples.length > 0 ? (
+                  <div className="sample-shelf">
+                    <p className="shelf-heading">{flow.trySample}</p>
+                    <div className="shelf-books">
+                      {samples.map((sample, sampleIdx) => (
+                        <button
+                          key={sample.id}
+                          className="sample-book-card"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onSample(sample)}
+                        >
+                          <span className="book-left">
+                            <span className={`book-cover-swatch is-${sampleIdx % 2}`} aria-hidden="true">
+                              <BookSpineIcon size={16} />
+                            </span>
+                            <span
+                              className={sample.language === "en" ? "book-cover-title is-latin" : "book-cover-title"}
+                            >
+                              {sample.title}
+                            </span>
+                          </span>
+                          <ArrowRightIcon size={16} className="book-arrow" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ) : null}
-                {progressWarning ? <p className="status partly">{progressWarning}</p> : null}
-              </div>
-            ) : null}
-          </section>
+
+                {bookText ? (
+                  <div className="stage-cta-row">
+                    <button
+                      className="button"
+                      type="button"
+                      disabled={busy || !bookText || Boolean(summary)}
+                      onClick={() => void onSummarize()}
+                    >
+                      {status.kind === "working" ? <SpinnerIcon size={15} /> : null}
+                      <span>{summary ? copy.summaryReadyButton : copy.getSummary}</span>
+                    </button>
+                  </div>
+                ) : null}
+
+                {status.message || progressWarning ? (
+                  <div className="stage-status-stack">
+                    {status.message ? (
+                      <p
+                        className={`status ${
+                          status.kind === "error"
+                            ? "error"
+                            : status.kind === "ok"
+                              ? "ok"
+                              : status.kind === "working"
+                                ? "status-working"
+                                : ""
+                        }`}
+                      >
+                        {status.kind === "working" ? <SpinnerIcon size={14} /> : null}
+                        <span>{status.message}</span>
+                      </p>
+                    ) : null}
+                    {progressWarning ? <p className="status partly">{progressWarning}</p> : null}
+                  </div>
+                ) : null}
+              </section>
+            </div>
+          </div>
         </div>
 
         {summary ? (
-          <div className="workspace-split">
-            <article className="reading-pane stack">
-              <div className="folio-head">
-                <div className="folio-title-group">
-                  <h2>{copy.summaryHeading}</h2>
-                  <span className="script-tag" lang={htmlLangFor(outputLanguageId)}>
-                    {activeLanguage.nativeName}
-                  </span>
-                </div>
-                <div className="actions">
-                  {summary && !audio && !audioFailed ? (
-                    <button
-                      className="button is-acoustic btn-sm"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onListen()}
-                    >
-                      <HeadphonesIcon size={15} />
-                      <span>{copy.listen}</span>
-                    </button>
-                  ) : null}
-                  {audioFailed ? (
-                    <button
-                      className="button secondary btn-sm"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onRetryAudio()}
-                    >
-                      <RefreshIcon size={14} />
-                      <span>{copy.retryAudio}</span>
-                    </button>
-                  ) : null}
-                  {quizFailed ? (
-                    <button
-                      className="button secondary btn-sm"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onRetryQuiz()}
-                    >
-                      <RefreshIcon size={14} />
-                      <span>{copy.retryQuiz}</span>
-                    </button>
-                  ) : null}
-                  <button
-                    className="button secondary btn-sm"
-                    type="button"
-                    disabled={translateStatus.kind === "working"}
-                    onClick={() => void onShowEnglish()}
-                  >
-                    <TranslateIcon size={14} />
-                    <span>{showEnglish ? copy.hideEnglish : copy.showInEnglish}</span>
-                  </button>
-                </div>
-              </div>
-
-              {fileName ? <p className="meta">{fileName}</p> : null}
-              {chapterNote ? <p className="status">{chapterNote}</p> : null}
-
-              <p className="summary">{summary}</p>
-
-              {translateStatus.message ? (
-                <p
-                  className={`status ${
-                    translateStatus.kind === "error"
-                      ? "error"
-                      : translateStatus.kind === "working"
-                        ? "status-working"
-                        : ""
-                  }`}
+          <div className="workspace-outer">
+            <div className="workspace-mode-bar">
+              <div className="page-turn-tabs" role="tablist" aria-label={copy.summaryHeading}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={bookFocus === "summary"}
+                  className={bookFocus === "summary" ? "page-turn-tab is-active" : "page-turn-tab"}
+                  onClick={() => jumpToSection("summary")}
                 >
-                  {translateStatus.kind === "working" ? <SpinnerIcon size={14} /> : null}
-                  <span>{translateStatus.message}</span>
-                </p>
-              ) : null}
+                  {copy.summaryHeading}
+                </button>
+                {quizAvailable ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={bookFocus === "quiz"}
+                    className={bookFocus === "quiz" ? "page-turn-tab is-active" : "page-turn-tab"}
+                    onClick={() => jumpToSection("quiz")}
+                  >
+                    {copy.quizTitle}
+                  </button>
+                ) : null}
+              </div>
+            </div>
 
-              {showEnglish && englishSummary ? (
-                <div className="english-folio stack" lang="en">
-                  <div className="english-folio-head">
-                    <TranslateIcon size={14} />
-                  </div>
-                  <p className="summary english-folio-body">{englishSummary}</p>
+            {celebrationKind !== "none" && !celebrationDismissed ? (
+              <div
+                className={
+                  celebrationKind === "loop"
+                    ? "loop-celebration-banner is-loop"
+                    : "loop-celebration-banner"
+                }
+                role="status"
+                aria-live="polite"
+              >
+                <SparkleBurstIcon size={16} className="celebration-icon" />
+                <span className="celebration-text">
+                  {celebrationKind === "loop"
+                    ? loopCompleteLabel(outputLanguageId)
+                    : quizCelebrationLabel(outputLanguageId)}
+                </span>
+                <span className="celebration-progress-chip">{completedCount}/4</span>
+                <button
+                  type="button"
+                  className="celebration-close"
+                  aria-label="×"
+                  onClick={() => setCelebrationDismissed(true)}
+                >
+                  ×
+                </button>
+              </div>
+            ) : null}
+
+            <div
+              className="workspace-split page-flip-stage"
+              data-focus={bookFocus}
+            >
+              <article
+                className={[
+                  "reading-pane stack page-sheet",
+                  bookFocus === "summary" && flipTick > 0 ? `is-flip-${flipDir}` : "",
+                  bookFocus === "summary" && flipTick > 0 ? "is-focused-pane" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => setActiveSection("summary")}
+              >
+                <div
+                  className="reading-progress-bar"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={readProgress}
+                  aria-label={copy.summaryHeading}
+                >
+                  <span
+                    className={
+                      readProgress >= 100
+                        ? "reading-progress-fill is-complete"
+                        : "reading-progress-fill"
+                    }
+                    style={{ transform: `scaleX(${Math.max(0.04, readProgress / 100)})` }}
+                  />
                 </div>
-              ) : null}
+                <div ref={summarySectionRef} className="workspace-anchor stack">
+                  <div className="folio-head">
+                    <div className="folio-title-group">
+                      <h2>{copy.summaryHeading}</h2>
+                      <span className="script-tag" lang={htmlLangFor(outputLanguageId)}>
+                        {activeLanguage.nativeName}
+                      </span>
+                    </div>
+                    <div className="actions">
+                      {summary && !audio && !audioFailed ? (
+                        <button
+                          className="button is-acoustic btn-sm"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onListen()}
+                        >
+                          <HeadphonesIcon size={15} />
+                          <span>{copy.listen}</span>
+                        </button>
+                      ) : null}
+                      {audioFailed ? (
+                        <button
+                          className="button secondary btn-sm"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onRetryAudio()}
+                        >
+                          <RefreshIcon size={14} />
+                          <span>{copy.retryAudio}</span>
+                        </button>
+                      ) : null}
+                      {quizFailed ? (
+                        <button
+                          className="button secondary btn-sm"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onRetryQuiz()}
+                        >
+                          <RefreshIcon size={14} />
+                          <span>{copy.retryQuiz}</span>
+                        </button>
+                      ) : null}
+                      <button
+                        className="button secondary btn-sm"
+                        type="button"
+                        disabled={translateStatus.kind === "working"}
+                        onClick={() => void onShowEnglish()}
+                      >
+                        <TranslateIcon size={14} />
+                        <span>{showEnglish ? copy.hideEnglish : copy.showInEnglish}</span>
+                      </button>
+                      <div className="read-scale-group" role="group" aria-label={copy.summaryHeading}>
+                        <button
+                          type="button"
+                          className="read-scale-btn"
+                          disabled={readingScale === 0}
+                          aria-label="A-"
+                          onClick={() => {
+                            markSummaryRead();
+                            setReadingScale((current) => (Math.max(0, current - 1) as 0 | 1 | 2 | 3));
+                          }}
+                        >
+                          A-
+                        </button>
+                        <button
+                          type="button"
+                          className="read-scale-btn"
+                          disabled={readingScale === 3}
+                          aria-label="A+"
+                          onClick={() => {
+                            markSummaryRead();
+                            setReadingScale((current) => (Math.min(3, current + 1) as 0 | 1 | 2 | 3));
+                          }}
+                        >
+                          A+
+                        </button>
+                      </div>
+                    </div>
+                  </div>
 
-              {audio ? (
-                <AudioPlayer
-                  key={`${audio.hash}-${audio.parts}`}
-                  hash={audio.hash}
-                  parts={audio.parts}
-                  language={outputLanguageId}
-                />
-              ) : null}
-            </article>
+                  {fileName ? <p className="meta">{fileName}</p> : null}
+                  {chapterNote ? <p className="status">{chapterNote}</p> : null}
 
-            <aside className="companion-rail">
-              {summary && bookText && fileHash && fileName ? (
-                <AskPanel
-                  key={`${fileHash}-${outputLanguageId}`}
-                  fileHash={fileHash}
-                  bookText={bookText}
-                  title={fileName}
-                  language={outputLanguageId}
-                />
-              ) : null}
+                  <div
+                    ref={audioSectionRef}
+                    className="workspace-anchor audio-top-anchor"
+                    onFocusCapture={() => setActiveSection("audio")}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setActiveSection("audio");
+                    }}
+                  >
+                    {audio ? (
+                      <AudioPlayer
+                        key={`${audio.hash}-${audio.parts}`}
+                        hash={audio.hash}
+                        parts={audio.parts}
+                        language={outputLanguageId}
+                        onPlayingChange={handlePlayingChange}
+                      />
+                    ) : null}
+                  </div>
 
-              {summary && questions && quizLanguage === outputLanguageId && fileName && userId ? (
-                <QuizCard
-                  key={`${fileHash ?? "quiz"}-${outputLanguageId}`}
-                  questions={questions}
-                  book={fileName}
-                  userId={userId}
-                  language={outputLanguageId}
-                  onProgressWarning={onProgressWarning}
-                  onReviewChange={bumpReview}
-                />
-              ) : null}
-            </aside>
+                  <p ref={summaryTextRef} className="summary folio-summary" data-read-size={readingScale}>{summary}</p>
+
+                  {translateStatus.message ? (
+                    <p
+                      className={`status ${
+                        translateStatus.kind === "error"
+                          ? "error"
+                          : translateStatus.kind === "working"
+                            ? "status-working"
+                            : ""
+                      }`}
+                    >
+                      {translateStatus.kind === "working" ? <SpinnerIcon size={14} /> : null}
+                      <span>{translateStatus.message}</span>
+                    </p>
+                  ) : null}
+
+                  {showEnglish && englishSummary ? (
+                    <div className="english-folio stack" lang="en">
+                      <div className="english-folio-head">
+                        <TranslateIcon size={14} />
+                      </div>
+                      <p className="summary english-folio-body">{englishSummary}</p>
+                    </div>
+                  ) : null}
+                </div>
+              </article>
+
+              <aside className="companion-rail">
+                <div
+                  ref={askSectionRef}
+                  className="workspace-anchor ask-anchor"
+                  onFocusCapture={() => setActiveSection("ask")}
+                  onClick={() => setActiveSection("ask")}
+                >
+                  {summary && bookText && fileHash && fileName ? (
+                    <AskPanel
+                      key={`${fileHash}-${outputLanguageId}`}
+                      fileHash={fileHash}
+                      bookText={bookText}
+                      title={fileName}
+                      language={outputLanguageId}
+                      onAnswerReady={handleAnswerReady}
+                      onPlayingChange={handlePlayingChange}
+                    />
+                  ) : null}
+                </div>
+
+                <div
+                  ref={quizSectionRef}
+                  className={[
+                    "workspace-anchor quiz-anchor page-sheet",
+                    bookFocus === "quiz" && flipTick > 0 ? `is-flip-${flipDir}` : "",
+                    bookFocus === "quiz" && flipTick > 0 ? "is-focused-pane" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onFocusCapture={() => setActiveSection("quiz")}
+                  onClick={() => setActiveSection("quiz")}
+                >
+                  {summary && questions && quizLanguage === outputLanguageId && fileName && userId ? (
+                    <QuizCard
+                      key={`${fileHash ?? "quiz"}-${outputLanguageId}`}
+                      questions={questions}
+                      book={fileName}
+                      userId={userId}
+                      language={outputLanguageId}
+                      onProgressWarning={onProgressWarning}
+                      onReviewChange={bumpReview}
+                      onQuizDone={handleQuizDone}
+                    />
+                  ) : null}
+                </div>
+              </aside>
+            </div>
           </div>
         ) : null}
 
