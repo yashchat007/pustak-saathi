@@ -6,6 +6,7 @@ import { extractParseText, validateScannedPdfUpload } from "../lib/doc-parse";
 import { detectChapters } from "../lib/text-utils";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { scannedPdfFitsLimits } from "../lib/pdf-limits";
+import { testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -15,6 +16,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.60",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });

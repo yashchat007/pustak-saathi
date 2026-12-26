@@ -1,4 +1,5 @@
 import { jsonError } from "@/lib/http";
+import { requireSameAppRequest } from "@/lib/rate-limit";
 import { readAudioPart } from "@/lib/tts";
 import { validateAudioQuery } from "@/lib/validate";
 
@@ -27,6 +28,11 @@ function parseRange(header: string | null, size: number): { start: number; end: 
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const sameApp = requireSameAppRequest(request);
+  if (!sameApp.ok) {
+    return jsonError(sameApp.error, sameApp.status);
+  }
+
   const url = new URL(request.url);
   const parsed = validateAudioQuery(url.searchParams.get("hash"), url.searchParams.get("part"));
   if (!parsed.ok) {

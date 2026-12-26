@@ -197,13 +197,27 @@ async function allow(bucket: string, limit: number, windowStart: Date, windowMs:
   return hitMemory(bucket, limit, windowMs);
 }
 
+export function requireVisitor(
+  request: Request,
+): { ok: true; visitorId: string } | { ok: false; error: string; status: number } {
+  const visitorId = visitorIdFromRequest(request);
+  if (!visitorId) {
+    return {
+      ok: false,
+      error: "Open the app in this browser and try again.",
+      status: 401,
+    };
+  }
+  return { ok: true, visitorId };
+}
+
 export function requireSameAppRequest(
   request: Request,
-): { ok: true } | { ok: false; error: string; status: number } {
+): { ok: true; visitorId: string } | { ok: false; error: string; status: number } {
   if (!isSameAppRequest(request)) {
     return { ok: false, error: "This request did not come from the app.", status: 403 };
   }
-  return { ok: true };
+  return requireVisitor(request);
 }
 
 export async function consumePaidRouteQuota(

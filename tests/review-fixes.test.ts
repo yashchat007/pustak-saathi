@@ -17,6 +17,7 @@ import {
 import { askBook, contextAroundQuote, prepareBookForAsk, resetQaMemoryForTests } from "../lib/qa";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { makeSummaryAudio, summaryAudioStorageHash } from "../lib/tts";
+import { testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -26,6 +27,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.88",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });

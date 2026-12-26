@@ -20,6 +20,7 @@ import { parseQuizValue } from "../lib/quiz-parse";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { summarizeBookText } from "../lib/summarize";
 import { uiCopy } from "../lib/ui-copy";
+import { testVisitorCookie } from "./http";
 
 const tamilQuestions = [
   { question: "ஹாமித் யார்?", expected_answer: "ஒரு சிறுவன்" },
@@ -45,6 +46,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.88",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });
@@ -305,6 +307,8 @@ describe("leftover English in summaries", () => {
       final: true,
       language: "bn",
     };
+    const { rememberExtractedText } = await import("../lib/book-cache");
+    await rememberExtractedText(request.fileHash, request.text);
     const result = await summarizeBookText(request);
     assert.equal(calls, 2);
     assert.match(system, /English words/);
@@ -359,6 +363,8 @@ describe("leftover English in summaries", () => {
       final: true,
       language: "bn",
     };
+    const { rememberExtractedText } = await import("../lib/book-cache");
+    await rememberExtractedText(request.fileHash, request.text);
     const result = await summarizeBookText(request);
     assert.equal(calls, 2);
     assert.match(rewritePrompt, /tame/);

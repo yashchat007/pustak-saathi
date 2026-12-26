@@ -1,5 +1,6 @@
 import type { DocStartResponse } from "./contracts";
-import { lookupExtractedText, rememberExtractedText } from "./book-cache";
+import { lookupExtractedText, rememberClientExtractedText } from "./book-cache";
+import { query } from "./db";
 import { startDocumentParse, validateScannedPdfUpload } from "./doc-parse";
 import { sha256PrefixFromBytes } from "./hash";
 import { jsonError, rejectOversizedUpload } from "./http";
@@ -11,6 +12,7 @@ import { validateDocLanguage } from "./validate";
 type JobInfo = {
   hash: string;
   language: string;
+  visitorId: string;
 };
 
 type JobHashes = {
@@ -25,16 +27,52 @@ function jobHashes(): Map<string, JobInfo> {
   return globalJobs.__pustakDocJobs.jobs;
 }
 
-export function rememberDocJobHash(jobId: string, fileHash: string, language = "hi-IN"): void {
-  jobHashes().set(jobId, { hash: fileHash, language });
+export async function rememberDocJobHash(
+  jobId: string,
+  fileHash: string,
+  language = "hi-IN",
+  visitorId = "",
+): Promise<void> {
+  const info = { hash: fileHash, language, visitorId };
+  jobHashes().set(jobId, info);
+  if (!visitorId) {
+    return;
+  }
+  await query(
+    `INSERT INTO doc_jobs (job_id, file_hash, language, visitor_id)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (job_id) DO UPDATE
+     SET file_hash = EXCLUDED.file_hash,
+         language = EXCLUDED.language,
+         visitor_id = EXCLUDED.visitor_id`,
+    [jobId, fileHash, language, visitorId],
+  );
 }
 
-export function fileHashForDocJob(jobId: string): string | null {
-  return jobHashes().get(jobId)?.hash ?? null;
+export async function lookupDocJob(jobId: string): Promise<JobInfo | null> {
+  const memory = jobHashes().get(jobId);
+  if (memory) {
+    return memory;
+  }
+  const rows = await query<{ file_hash: string; language: string; visitor_id: string }>(
+    "SELECT file_hash, language, visitor_id FROM doc_jobs WHERE job_id = $1",
+    [jobId],
+  );
+  const row = rows?.[0];
+  if (!row) {
+    return null;
+  }
+  const info = { hash: row.file_hash, language: row.language, visitorId: row.visitor_id };
+  jobHashes().set(jobId, info);
+  return info;
 }
 
-export function languageForDocJob(jobId: string): string | null {
-  return jobHashes().get(jobId)?.language ?? null;
+export async function fileHashForDocJob(jobId: string): Promise<string | null> {
+  return (await lookupDocJob(jobId))?.hash ?? null;
+}
+
+export async function languageForDocJob(jobId: string): Promise<string | null> {
+  return (await lookupDocJob(jobId))?.language ?? null;
 }
 
 export function resetDocJobsForTests(): void {
@@ -114,7 +152,7 @@ export async function handleDocStart(request: Request): Promise<Response> {
       language: language.value,
     });
     if (started.job_id) {
-      rememberDocJobHash(started.job_id, fileHash, language.value);
+      await rememberDocJobHash(started.job_id, fileHash, language.value, sameApp.visitorId);
     }
     const body: DocStartResponse = started;
     return Response.json(body);
@@ -130,9 +168,10 @@ export async function rememberDocJobText(
   fileHash?: string,
   language?: string | null,
 ): Promise<void> {
-  const hash = fileHash || fileHashForDocJob(jobId);
+  const job = await lookupDocJob(jobId);
+  const hash = job?.hash || fileHash;
   if (!hash) {
     return;
   }
-  await rememberExtractedText(hash, text, languageForDocJob(jobId) || language || null);
+  await rememberClientExtractedText(hash, text, job?.language || language || null);
 }

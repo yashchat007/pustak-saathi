@@ -37,6 +37,7 @@ import {
 } from "./memory-cache";
 import { summaryAudioStorageHash } from "./tts";
 import { shareInflight } from "./inflight";
+import { storedExtractedTextMatches } from "./book-cache";
 import { createHindiChatCompletion } from "./sarvam";
 
 function scriptGuidance(language: string): string {
@@ -257,7 +258,7 @@ export async function summarizeBookText(request: SummarizeRequest): Promise<Summ
     await saveChunkSummary(chunkHash, summary);
     saveMemoryChunkSummary(chunkHash, summary);
 
-    if (request.final && request.fileHash) {
+    if (request.final && request.fileHash && (await storedExtractedTextMatches(request.fileHash, request.text))) {
       if (language === DEFAULT_OUTPUT_LANGUAGE) {
         await saveSummary({
           fileHash: request.fileHash,

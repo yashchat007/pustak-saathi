@@ -10,6 +10,7 @@ import { resetDbForTests, setDbClientForTests } from "../lib/db";
 import { resetMemoryCacheForTests, saveMemoryEnglishSummary, saveMemorySummary } from "../lib/memory-cache";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { summaryAudioStorageHash } from "../lib/tts";
+import { testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -19,6 +20,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.91",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });

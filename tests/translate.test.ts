@@ -6,6 +6,7 @@ import { resetDbForTests, setDbClientForTests } from "../lib/db";
 import { resetMemoryCacheForTests } from "../lib/memory-cache";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { translateSummaryToEnglish } from "../lib/translate";
+import { testVisitorCookie } from "./http";
 
 type BookRow = {
   file_hash: string;
@@ -81,6 +82,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.50",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });
