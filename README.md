@@ -19,17 +19,18 @@ Resolution 01 asks for something that helps people **read more** and **remember 
 Try the full flow at https://pustak-saathi.apps.grok.bot
 
 1. Choose an output language (Hindi is the default). Upload a PDF, or open a sample book. Text PDFs are read in the browser. Scanned PDFs go through Document AI.
-2. Request the summary. Read the short summary, press Listen for audio, or press Show in English.
-3. Answer the 5 quiz questions by typing or speaking. Open Review Missed to retry anything marked partly or wrong.
-4. Ask the Book by typing or speaking. Read the grounded answer and source quote, or press Play answer.
+2. Request the summary. Read the short summary with A-/A+ text sizing and the scroll-progress bar, press Listen in the top audio player, or press Show in English.
+3. Track your Read -> Listen -> Ask -> Quiz progress in the compact book rail, and switch between all 10 languages or open another book anytime.
+4. Ask the Book by typing or speaking. Read the grounded answer and source quote, press Explain this for a simpler answer, or press Play answer.
+5. Answer the 5 quiz questions by typing or speaking, retake the quiz after finishing, and open Review Missed to retry anything marked partly or wrong.
 
-![Landing screen with language picker, PDF upload, and sample books](docs/screenshots/landing.png)
+![Landing screen with interactive open book, language picker, PDF upload, and sample books](docs/screenshots/landing.png)
 
 Landing screen. Choose a language, upload a PDF, or start with a sample book.
 
-![Book view showing a Hindi summary of Eidgah and the quiz](docs/screenshots/book-view.png)
+![Book view showing a Hindi summary of Eidgah, top audio player, progress rail, Ask the Book, and quiz](docs/screenshots/book-view.png)
 
-Book view after the summary is ready. Listen, Show in English, and the quiz sit on the same page. Ask the Book is below the quiz.
+Book view after the summary is ready. The audio player sits at the top of the summary, the Read -> Listen -> Ask -> Quiz rail tracks progress, and Ask the Book sits above the quiz on the right.
 
 ## How Sarvam AI is used
 
@@ -49,7 +50,7 @@ Sarvam is at the heart of the project. Summaries, OCR, speech, translation, grad
 
 ## Originality
 
-Pustak Saathi is a zero-friction Indian-language book companion: Document AI for scanned PDFs, localized summaries with native audio, active-recall quizzes with Review Missed, and voice Q&A grounded in the book. The reader can start from any PDF or a sample, stay in one of 10 Indian languages, and move from reading to remembering without leaving the page.
+Pustak Saathi is a zero-friction Indian-language book companion: Document AI for scanned PDFs, localized summaries with native audio and A-/A+ sizing, a Read -> Listen -> Ask -> Quiz progress rail with a persistent reading streak, active-recall quizzes with Retake Quiz and Review Missed, and voice Q&A grounded in the book. The reader can start from any PDF or a sample, stay in one of 10 Indian languages, and move from reading to remembering without leaving the page.
 
 ## Languages
 
