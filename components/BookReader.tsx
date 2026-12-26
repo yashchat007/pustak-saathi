@@ -88,18 +88,28 @@ export function BookReader({
   const chapterHeading = localizedChapterTitle(chapter, copy);
   const parsed = useMemo(() => splitPageIntoParagraphs(pageText), [pageText]);
   const [selectedParaIdx, setSelectedParaIdx] = useState<number | null>(null);
-  const [notes, setNotes] = useState<Record<number, InlineNote>>({});
+  const [notesState, setNotesState] = useState<{ key: string; items: Record<number, InlineNote> }>({
+    key: "",
+    items: {},
+  });
   const [showHint, setShowHint] = useState(true);
   const activeSentenceRef = useRef<HTMLSpanElement | null>(null);
-  const pageKey = `${chapter.index}-${pageIdx}`;
+  const inlineAbortRef = useRef<AbortController | null>(null);
+  const pageKey = `${fileHash}-${chapter.index}-${pageIdx}-${pageViewMode}`;
+  const notes = notesState.key === pageKey ? notesState.items : {};
 
-  // Clear popover and inline notes cleanly on page/chapter switch.
+  // Clear popover, abort in-flight inline requests, and snap cleanly to top on chapter/part/page switch.
   useEffect(() => {
+    inlineAbortRef.current?.abort();
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     const id = window.requestAnimationFrame(() => {
       setSelectedParaIdx(null);
-      setNotes({});
+      setNotesState({ key: pageKey, items: {} });
     });
-    return () => window.cancelAnimationFrame(id);
+    return () => {
+      window.cancelAnimationFrame(id);
+      inlineAbortRef.current?.abort();
+    };
   }, [pageKey]);
 
   // Smoothly keep the actively spoken sentence in view during narration.
@@ -116,21 +126,39 @@ export function BookReader({
   const handleExplain = async (paraIdx: number, paraText: string) => {
     setShowHint(false);
     setSelectedParaIdx(null);
-    setNotes((prev) => ({
-      ...prev,
-      [paraIdx]: { kind: "explain", loading: true, text: "" },
+    const reqKey = pageKey;
+    const focusedParagraph = paraText.trim().slice(0, 1200);
+    inlineAbortRef.current?.abort();
+    const controller = new AbortController();
+    inlineAbortRef.current = controller;
+    setNotesState((prev) => ({
+      key: reqKey,
+      items: {
+        ...(prev.key === reqKey ? prev.items : {}),
+        [paraIdx]: { kind: "explain", loading: true, text: "" },
+      },
     }));
 
     if (demoMode) {
       window.setTimeout(() => {
-        setNotes((prev) => ({
-          ...prev,
-          [paraIdx]: {
-            kind: "explain",
-            loading: false,
-            text: "इस अंश में लेखक हामिद के भीतर की करुणा और समझदारी को सहज ढंग से दिखाते हैं, जो खिलौनों से बढ़कर अपनी दादी की चिंता करता है।",
-          },
-        }));
+        if (controller.signal.aborted) {
+          return;
+        }
+        setNotesState((prev) =>
+          prev.key !== reqKey
+            ? prev
+            : {
+                key: reqKey,
+                items: {
+                  ...prev.items,
+                  [paraIdx]: {
+                    kind: "explain",
+                    loading: false,
+                    text: "इस अंश में लेखक हामिद के भीतर की करुणा और समझदारी को सहज ढंग से दिखाते हैं, जो खिलौनों से बढ़कर अपनी दादी की चिंता करता है।",
+                  },
+                },
+              },
+        );
       }, 280);
       return;
     }
@@ -141,58 +169,100 @@ export function BookReader({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             fileHash,
-            question: `Explain this passage simply: "${paraText.slice(0, 420)}"`,
-            text: fullBookText,
+            question: `Explain only this paragraph simply: "${focusedParagraph.slice(0, 420)}"`,
+            text: focusedParagraph,
             mode: "explain",
             language,
           }),
         },
       );
+      if (controller.signal.aborted) {
+        return;
+      }
       if (!response.ok) {
         throw new Error(copy.inlineActionError);
       }
       const data = (await response.json()) as AskResponse;
-      setNotes((prev) => ({
-        ...prev,
-        [paraIdx]: {
-          kind: "explain",
-          loading: false,
-          text: data.found ? data.answer : copy.inlineActionError,
-        },
-      }));
+      if (controller.signal.aborted) {
+        return;
+      }
+      setNotesState((prev) =>
+        prev.key !== reqKey
+          ? prev
+          : {
+              key: reqKey,
+              items: {
+                ...prev.items,
+                [paraIdx]: {
+                  kind: "explain",
+                  loading: false,
+                  text: data.found ? data.answer : copy.inlineActionError,
+                },
+              },
+            },
+      );
     } catch {
-      setNotes((prev) => ({
-        ...prev,
-        [paraIdx]: {
-          kind: "explain",
-          loading: false,
-          text: "",
-          error: copy.inlineActionError,
-        },
-      }));
+      if (controller.signal.aborted) {
+        return;
+      }
+      setNotesState((prev) =>
+        prev.key !== reqKey
+          ? prev
+          : {
+              key: reqKey,
+              items: {
+                ...prev.items,
+                [paraIdx]: {
+                  kind: "explain",
+                  loading: false,
+                  text: "",
+                  error: copy.inlineActionError,
+                },
+              },
+            },
+      );
     }
   };
 
   const handleTranslate = async (paraIdx: number, paraText: string) => {
     setShowHint(false);
     setSelectedParaIdx(null);
-    setNotes((prev) => ({
-      ...prev,
-      [paraIdx]: { kind: "translate", loading: true, text: "" },
+    const reqKey = pageKey;
+    const focusedParagraph = paraText.trim().slice(0, 1200);
+    inlineAbortRef.current?.abort();
+    const controller = new AbortController();
+    inlineAbortRef.current = controller;
+    setNotesState((prev) => ({
+      key: reqKey,
+      items: {
+        ...(prev.key === reqKey ? prev.items : {}),
+        [paraIdx]: { kind: "translate", loading: true, text: "" },
+      },
     }));
 
     if (demoMode) {
       window.setTimeout(() => {
-        setNotes((prev) => ({
-          ...prev,
-          [paraIdx]: {
-            kind: "translate",
-            loading: false,
-            text: "After thirty full days of fasting in Ramadan, Eid has arrived today, bringing a lovely, serene morning to the village.",
-          },
-        }));
+        if (controller.signal.aborted) {
+          return;
+        }
+        setNotesState((prev) =>
+          prev.key !== reqKey
+            ? prev
+            : {
+                key: reqKey,
+                items: {
+                  ...prev.items,
+                  [paraIdx]: {
+                    kind: "translate",
+                    loading: false,
+                    text: "After thirty full days of fasting in Ramadan, Eid has arrived today, bringing a lovely, serene morning to the village.",
+                  },
+                },
+              },
+        );
       }, 260);
       return;
     }
@@ -203,37 +273,61 @@ export function BookReader({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             fileHash,
-            question: `Translate this passage accurately into ${/^[A-Za-z]/.test(paraText.trim().slice(0, 12)) ? "simple " + language : "simple English"}: "${paraText.slice(0, 600)}"`,
-            text: fullBookText,
+            question: `Translate this passage accurately into ${/^[A-Za-z]/.test(focusedParagraph.slice(0, 12)) ? "simple " + language : "simple English"}: "${focusedParagraph.slice(0, 600)}"`,
+            text: focusedParagraph || fullBookText,
             mode: "short",
             language,
           }),
         },
       );
+      if (controller.signal.aborted) {
+        return;
+      }
       if (!response.ok) {
         throw new Error(copy.inlineActionError);
       }
       const data = (await response.json()) as AskResponse;
-      setNotes((prev) => ({
-        ...prev,
-        [paraIdx]: {
-          kind: "translate",
-          loading: false,
-          text: data.found ? data.answer : copy.inlineActionError,
-        },
-      }));
+      if (controller.signal.aborted) {
+        return;
+      }
+      setNotesState((prev) =>
+        prev.key !== reqKey
+          ? prev
+          : {
+              key: reqKey,
+              items: {
+                ...prev.items,
+                [paraIdx]: {
+                  kind: "translate",
+                  loading: false,
+                  text: data.found ? data.answer : copy.inlineActionError,
+                },
+              },
+            },
+      );
     } catch {
-      setNotes((prev) => ({
-        ...prev,
-        [paraIdx]: {
-          kind: "translate",
-          loading: false,
-          text: "",
-          error: copy.inlineActionError,
-        },
-      }));
+      if (controller.signal.aborted) {
+        return;
+      }
+      setNotesState((prev) =>
+        prev.key !== reqKey
+          ? prev
+          : {
+              key: reqKey,
+              items: {
+                ...prev.items,
+                [paraIdx]: {
+                  kind: "translate",
+                  loading: false,
+                  text: "",
+                  error: copy.inlineActionError,
+                },
+              },
+            },
+      );
     }
   };
 
@@ -392,10 +486,10 @@ export function BookReader({
                       className="inline-note-close"
                       aria-label={copy.dismissNote}
                       onClick={() =>
-                        setNotes((prev) => {
-                          const copyNotes = { ...prev };
+                        setNotesState((prev) => {
+                          const copyNotes = { ...prev.items };
                           delete copyNotes[para.index];
-                          return copyNotes;
+                          return { key: prev.key, items: copyNotes };
                         })
                       }
                     >

@@ -34,9 +34,9 @@ export function GoldenScriptHalo({ language }: { language: string }) {
       >
         <defs>
           <linearGradient id={`goldSheen-${id}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#DFB05A" />
-            <stop offset="50%" stopColor="#C8923A" />
-            <stop offset="100%" stopColor="#9E6E22" />
+            <stop offset="0%" stopColor="#E2BE74" />
+            <stop offset="50%" stopColor="#C49034" />
+            <stop offset="100%" stopColor="#94661B" />
           </linearGradient>
           <filter id={`goldGlow-${id}`} x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="1.4" result="blur" />

@@ -18,6 +18,8 @@ type BottomAudioDeckProps = {
   pageLabel: string;
   language: string;
   demoMode?: boolean;
+  playbackRate?: number;
+  onChangePlaybackRate?: (rate: number) => void;
   onPlayingChange?: (playing: boolean) => void;
   onPlaybackProgress?: (ratio: number, playing: boolean) => void;
   onListened?: () => void;
@@ -41,6 +43,8 @@ export function BottomAudioDeck({
   pageLabel,
   language,
   demoMode = false,
+  playbackRate,
+  onChangePlaybackRate,
   onPlayingChange,
   onPlaybackProgress,
   onListened,
@@ -59,7 +63,7 @@ export function BottomAudioDeck({
   const audioRef = useRef<HTMLAudioElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
-  const speed = SPEEDS[speedIdx];
+  const speed = playbackRate ?? SPEEDS[speedIdx];
 
   const activeAudio = audioPageKey === pageKey ? audioData : null;
   const activeSrc = useMemo(() => {
@@ -271,7 +275,10 @@ export function BottomAudioDeck({
   };
 
   const cycleSpeed = () => {
-    setSpeedIdx((prev) => (prev + 1) % SPEEDS.length);
+    const currentIdx = SPEEDS.indexOf(speed as (typeof SPEEDS)[number]);
+    const nextIdx = ((currentIdx >= 0 ? currentIdx : speedIdx) + 1) % SPEEDS.length;
+    setSpeedIdx(nextIdx);
+    onChangePlaybackRate?.(SPEEDS[nextIdx]);
   };
 
   return (
@@ -359,7 +366,8 @@ export function BottomAudioDeck({
             ref={audioRef}
             src={activeSrc}
             preload="metadata"
-            onPlay={() => {
+            onPlay={(event) => {
+              event.currentTarget.playbackRate = speed;
               setPlaying(true);
               onPlayingChange?.(true);
             }}

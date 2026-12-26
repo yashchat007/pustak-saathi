@@ -300,9 +300,9 @@ function shortSystem(languageRaw?: string): string {
   return [
     "Answer only from the book text.",
     'Return JSON only: {"answer":"...","quote":"...","found":true}.',
-    `Write the answer in short ${lang.englishName} (${lang.nativeName}), using the native script.`,
-    "When the book text answers the question (directly or clearly from the described events), set found to true and copy a short exact verbatim sentence from the book text into quote.",
-    "Keep quote verbatim in the exact original language and script of the book text; never translate quote.",
+    `Write a clear, helpful, complete 2 to 3 sentence grounded answer in ${lang.englishName} (${lang.nativeName}), using the native script (avoid overly terse 3-4 word stubs).`,
+    "When the book text answers the question (directly or clearly from the described events), set found to true and copy one complete exact verbatim supporting sentence from the book text into quote.",
+    "Keep quote verbatim in the exact original language and script of the book text; never translate quote, and always end quote at a complete sentence boundary.",
     `Only set found to false when the book text genuinely does not contain the answer; in that case leave quote empty and say clearly in ${lang.englishName} that the book does not contain the answer.`,
     `Write the answer field in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
     "Do not invent facts or quotes.",
@@ -481,6 +481,29 @@ export function looksLikeNotFoundAnswer(answer: string, languageRaw?: string): b
   return false;
 }
 
+export function trimQuoteCleanly(quote: string, maxChars = 260): string {
+  const clean = quote.replace(/\s+/g, " ").trim();
+  if (!clean || clean.length <= maxChars) {
+    return clean;
+  }
+  const slice = clean.slice(0, maxChars);
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf("।"),
+    slice.lastIndexOf("॥"),
+    slice.lastIndexOf("."),
+    slice.lastIndexOf("!"),
+    slice.lastIndexOf("?"),
+  );
+  if (sentenceEnd >= Math.floor(maxChars * 0.45)) {
+    return slice.slice(0, sentenceEnd + 1).trim();
+  }
+  const wordEnd = slice.lastIndexOf(" ");
+  if (wordEnd >= Math.floor(maxChars * 0.5)) {
+    return `${slice.slice(0, wordEnd).trim()}...`;
+  }
+  return slice.trim();
+}
+
 export function normalizeQaResult(
   parsed: { answer: string; quote: string; found: boolean },
   context: string,
@@ -496,7 +519,7 @@ export function normalizeQaResult(
 
   if (!parsed.found) {
     if (verifiedQuote && !looksNotFound) {
-      return { answer, quote: verifiedQuote, found: true };
+      return { answer, quote: trimQuoteCleanly(verifiedQuote), found: true };
     }
     return { answer: notFoundText, quote: "", found: false };
   }
@@ -506,12 +529,12 @@ export function normalizeQaResult(
   }
 
   if (verifiedQuote) {
-    return { answer, quote: verifiedQuote, found: true };
+    return { answer, quote: trimQuoteCleanly(verifiedQuote), found: true };
   }
 
   const hints = rawQuote ? [rawQuote, answer, question] : [answer, question];
   const recovered = findSupportingSentence(context, hints);
-  return { answer, quote: recovered, found: true };
+  return { answer, quote: trimQuoteCleanly(recovered), found: true };
 }
 
 function characterSystem(languageRaw?: string, characterName?: string): string {

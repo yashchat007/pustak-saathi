@@ -8,6 +8,7 @@ import {
   PartialCircleIcon,
   SpinnerIcon,
   WrongCircleIcon,
+  XIcon,
   htmlLangFor,
 } from "@/components/Icons";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
@@ -20,6 +21,7 @@ import {
   parseOutputLanguage,
 } from "@/lib/languages";
 import { REVIEW_FIXED_DELAY_MS } from "@/lib/review-copy";
+import { readerCopy } from "@/lib/reader-copy";
 import { flowCopy, userFacingError } from "@/lib/flow-copy";
 import { bilingual, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
@@ -28,6 +30,7 @@ type ReviewMissedProps = {
   refreshKey: number;
   language?: string;
   onProgressWarning: (message: string) => void;
+  onClose?: () => void;
 };
 
 function verdictClass(verdict: GradeVerdict): string {
@@ -54,6 +57,7 @@ export function ReviewMissed({
   refreshKey,
   language = "hi",
   onProgressWarning,
+  onClose,
 }: ReviewMissedProps) {
   function missedLanguage(item: MissedQuestion): string {
     if (isOutputLanguageId(item.language)) {
@@ -240,9 +244,21 @@ export function ReviewMissed({
             <BookmarkReviewIcon size={16} className="section-icon is-acoustic" />
             <h2>{uiCopy(language).reviewMissed}</h2>
           </div>
-          {!loading && items.length > 0 ? (
-            <span className="count-pill">{items.length}</span>
-          ) : null}
+          <div className="section-head-actions">
+            {!loading && items.length > 0 ? (
+              <span className="count-pill">{items.length}</span>
+            ) : null}
+            {onClose ? (
+              <button
+                type="button"
+                className="drawer-close-btn"
+                aria-label={readerCopy(language).companionClose}
+                onClick={onClose}
+              >
+                <XIcon size={15} />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {loading ? (
@@ -253,7 +269,9 @@ export function ReviewMissed({
         ) : null}
         {error ? <p className="status error">{error}</p> : null}
         {!loading && items.length === 0 ? (
-          <p className="meta review-empty">{flowCopy(language).noMissed}</p>
+          <div className="review-empty-banner" role="status">
+            <p className="review-empty">{readerCopy(language).noMissedEmpty}</p>
+          </div>
         ) : null}
 
         {items.length > 0 ? (
