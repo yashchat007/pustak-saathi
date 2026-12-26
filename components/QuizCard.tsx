@@ -6,14 +6,17 @@ import {
   CheckCircleIcon,
   PartialCircleIcon,
   QuizCheckIcon,
+  RefreshIcon,
+  SparkleBurstIcon,
   SpinnerIcon,
   WrongCircleIcon,
 } from "@/components/Icons";
 import { MicButton, type MicButtonHandle } from "@/components/MicButton";
+import { quizCelebrationLabel, retakeQuizLabel } from "@/components/reading-streak";
 import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { GradeResponse, GradeVerdict, QuizQuestion } from "@/lib/contracts";
 import { userFacingError } from "@/lib/flow-copy";
-import { bilingual, questionProgress, scoreProgress, uiCopy, verdictCopy } from "@/lib/ui-copy";
+import { bilingual, questionProgress, uiCopy, verdictCopy } from "@/lib/ui-copy";
 
 type QuizCardProps = {
   questions: QuizQuestion[];
@@ -22,6 +25,7 @@ type QuizCardProps = {
   language?: string;
   onProgressWarning: (message: string) => void;
   onReviewChange?: () => void;
+  onQuizDone?: () => void;
 };
 
 function verdictClass(verdict: GradeVerdict): string {
@@ -60,6 +64,7 @@ export function QuizCard({
   language = "hi",
   onProgressWarning,
   onReviewChange,
+  onQuizDone,
 }: QuizCardProps) {
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -203,12 +208,26 @@ export function QuizCard({
       setDone(true);
       void saveProgress(score);
       onReviewChange?.();
+      onQuizDone?.();
       return;
     }
     setIndex((value) => value + 1);
     setAnswer("");
     verdictRef.current = null;
     setVerdict(null);
+    setError("");
+    setMicRecording(false);
+  }
+
+  function onRetake() {
+    setIndex(0);
+    setAnswer("");
+    verdictRef.current = null;
+    setVerdict(null);
+    setVerdicts(questions.map(() => null));
+    setScore(0);
+    setDone(false);
+    setBusy(false);
     setError("");
     setMicRecording(false);
   }
@@ -230,8 +249,18 @@ export function QuizCard({
           <h2>{copy.quizTitle}</h2>
         </div>
 
-        <div className="quiz-complete">
+        <div className="quiz-complete is-celebrating">
           <div className="score-ring-wrap">
+            <span className="celebration-sparks" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
             <svg className="score-ring" viewBox="0 0 110 110" aria-hidden="true">
               <circle className="score-ring-track" cx="55" cy="55" r={radius} />
               <circle
@@ -249,7 +278,10 @@ export function QuizCard({
             </div>
           </div>
 
-          <p className="quiz-score">{scoreProgress(language, score, questions.length)}</p>
+          <p className="quiz-celebration-pill">
+            <SparkleBurstIcon size={14} />
+            <span>{quizCelebrationLabel(language)}</span>
+          </p>
 
           <div className="quiz-stepper" aria-hidden="true">
             {questions.map((_, stepIdx) => {
@@ -258,6 +290,11 @@ export function QuizCard({
               return <span key={stepIdx} className={cls} />;
             })}
           </div>
+
+          <button className="button secondary btn-sm quiz-retake-btn" type="button" onClick={onRetake}>
+            <RefreshIcon size={14} />
+            <span>{retakeQuizLabel(language)}</span>
+          </button>
         </div>
       </section>
     );

@@ -289,3 +289,302 @@ export function SpinnerIcon({ className, size = 15 }: IconProps) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ className, size = 15 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="m6 9 6 6 6-6" />
+    </SvgBase>
+  );
+}
+
+export function FlameIcon({ className, size = 14 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M12 2.8c.5 3.1 4.2 5.1 4.2 9.1a4.2 4.2 0 1 1-8.4 0c0-1.6.7-3.1 1.7-4.2-.1 1.4.6 2.5 1.5 2.9-.1-2.5.4-5.4 1-7.8Z" />
+    </SvgBase>
+  );
+}
+
+export function CheckMiniIcon({ className, size = 12 }: IconProps) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m5 12.5 4.2 4.2L19 7.5" />
+    </svg>
+  );
+}
+
+export function SparkleBurstIcon({ className, size = 16 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M12 3l1.9 5.3L19.2 10l-5.3 1.9L12 17.2l-1.9-5.3L4.8 10l5.3-1.7L12 3Z" />
+      <path d="M19 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8Z" />
+    </SvgBase>
+  );
+}
+
+const SCRIPT_GLYPHS: Record<string, string> = {
+  hi: "अ",
+  bn: "অ",
+  ta: "அ",
+  te: "అ",
+  gu: "અ",
+  kn: "ಅ",
+  ml: "അ",
+  mr: "अ",
+  pa: "ਅ",
+  od: "ଅ",
+};
+
+export function AudioSilkRibbon({ playing = false, compact = false }: { playing?: boolean; compact?: boolean }) {
+  const gradId = compact ? "silk-grad-compact" : "silk-grad-deck";
+  return (
+    <svg
+      className={[
+        "silk-ribbon",
+        compact ? "is-compact" : "is-deck",
+        playing ? "is-playing" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      viewBox={compact ? "0 0 44 20" : "0 0 92 24"}
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#6366F1" />
+          <stop offset="36%" stopColor="#8B5CF6" />
+          <stop offset="72%" stopColor="#EA580C" />
+          <stop offset="100%" stopColor="#F59E0B" />
+        </linearGradient>
+      </defs>
+      {compact ? (
+        <>
+          <path
+            className="silk-strand s1"
+            d="M2 10 C 8 3, 14 17, 22 10 C 30 3, 36 17, 42 10"
+            stroke={`url(#${gradId})`}
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <path
+            className="silk-strand s2"
+            d="M2 10 C 10 16, 16 4, 22 10 C 28 16, 34 4, 42 10"
+            stroke={`url(#${gradId})`}
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </>
+      ) : (
+        <>
+          <path
+            className="silk-strand s3"
+            d="M2 12 C 16 2, 30 22, 46 12 C 62 2, 76 22, 90 12"
+            stroke={`url(#${gradId})`}
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+          <path
+            className="silk-strand s2"
+            d="M2 12 C 14 20, 32 4, 46 12 C 60 20, 78 4, 90 12"
+            stroke={`url(#${gradId})`}
+            strokeWidth="1.7"
+            strokeLinecap="round"
+          />
+          <path
+            className="silk-strand s1"
+            d="M2 12 C 18 3, 28 21, 46 12 C 64 3, 74 21, 90 12"
+            stroke={`url(#${gradId})`}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+type InteractiveBookVisualProps = {
+  playing?: boolean;
+  compact?: boolean;
+  active?: boolean;
+  flipped?: boolean;
+  langPulse?: boolean;
+  language?: string;
+  onClick?: () => void;
+  ariaLabel?: string;
+};
+
+export function InteractiveBookVisual({
+  playing = false,
+  compact = false,
+  active = false,
+  flipped = false,
+  langPulse = false,
+  language = "hi",
+  onClick,
+  ariaLabel,
+}: InteractiveBookVisualProps) {
+  const isPulsing = playing || active;
+  const langId = parseOutputLanguage(language);
+  const glyph = SCRIPT_GLYPHS[langId] ?? "अ";
+  const nextGlyph = SCRIPT_GLYPHS[langId === "hi" ? "ta" : langId === "ta" ? "bn" : "hi"] ?? "अ";
+
+  if (compact) {
+    const miniInner = (
+      <>
+        <BookSpineIcon size={15} className="book-mini-icon" />
+        <span className="book-mini-glyph" lang={htmlLangFor(langId)}>
+          {glyph}
+        </span>
+        <AudioSilkRibbon compact playing={isPulsing} />
+      </>
+    );
+
+    if (onClick) {
+      return (
+        <button
+          type="button"
+          className={isPulsing ? "book-mini is-interactive is-playing" : "book-mini is-interactive"}
+          onClick={onClick}
+          aria-label={ariaLabel}
+        >
+          {miniInner}
+        </button>
+      );
+    }
+
+    return (
+      <span
+        className={isPulsing ? "book-mini is-playing" : "book-mini"}
+        aria-hidden="true"
+      >
+        {miniInner}
+      </span>
+    );
+  }
+
+  const wrapClass = [
+    "book3d-wrap",
+    isPulsing ? "is-playing" : "",
+    langPulse ? "is-lang-pulse" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const scene = (
+    <span className={wrapClass} aria-hidden="true">
+      <svg className="book3d-ribbon" viewBox="0 0 220 42" fill="none">
+        <defs>
+          <linearGradient id="hero-silk-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#6366F1" stopOpacity="0.12" />
+            <stop offset="28%" stopColor="#6366F1" />
+            <stop offset="48%" stopColor="#8B5CF6" />
+            <stop offset="70%" stopColor="#EA580C" />
+            <stop offset="86%" stopColor="#F59E0B" />
+            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0.1" />
+          </linearGradient>
+        </defs>
+        <path
+          className="silk-strand s3"
+          d="M4 22 C 36 4, 72 38, 110 21 C 148 4, 184 38, 216 20"
+          stroke="url(#hero-silk-grad)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <path
+          className="silk-strand s2"
+          d="M4 22 C 42 38, 76 6, 110 21 C 144 36, 178 4, 216 22"
+          stroke="url(#hero-silk-grad)"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path
+          className="silk-strand s1"
+          d="M4 22 C 38 8, 74 34, 110 21 C 146 8, 182 34, 216 20"
+          stroke="url(#hero-silk-grad)"
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+      </svg>
+
+      <span className={flipped ? "book3d is-flipped" : "book3d"}>
+        <span className="book3d-cover" />
+        <span className="book3d-page-left">
+          <span className="book3d-glyph" lang={htmlLangFor(langId)}>
+            {glyph}
+          </span>
+          <span className="book3d-lines">
+            <span />
+            <span />
+            <span className="is-short" />
+          </span>
+          <span className="book3d-ribbon-mark" />
+        </span>
+        <span className="book3d-page-right-base">
+          <span className="book3d-glyph is-muted" lang={htmlLangFor(langId === "hi" ? "ta" : langId === "ta" ? "bn" : "hi")}>
+            {nextGlyph}
+          </span>
+          <span className="book3d-lines">
+            <span />
+            <span />
+            <span className="is-short" />
+          </span>
+        </span>
+        <span className="book3d-leaf">
+          <span className="book3d-leaf-front">
+            <span className="book3d-lines is-top">
+              <span className="is-accent" />
+              <span />
+              <span />
+              <span className="is-short" />
+            </span>
+            <span className="book3d-leaf-dot" />
+          </span>
+          <span className="book3d-leaf-back">
+            <span className="book3d-lines is-top">
+              <span />
+              <span className="is-short" />
+              <span />
+            </span>
+            <span className="book3d-leaf-spark" />
+          </span>
+        </span>
+        <span className="book3d-spine-crease" />
+        <span className="book3d-cast-shadow" />
+      </span>
+    </span>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        className={isPulsing || flipped ? "book-visual is-hero is-playing" : "book-visual is-hero"}
+        onClick={onClick}
+        aria-label={ariaLabel}
+        aria-pressed={flipped || active}
+      >
+        {scene}
+      </button>
+    );
+  }
+
+  return (
+    <span className="book-visual is-hero" aria-hidden="true">
+      {scene}
+    </span>
+  );
+}

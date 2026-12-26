@@ -23,6 +23,8 @@ type AskPanelProps = {
   bookText: string;
   title: string;
   language?: string;
+  onAnswerReady?: () => void;
+  onPlayingChange?: (playing: boolean) => void;
 };
 
 async function readError(response: Response, fallback: string, language = "hi"): Promise<string> {
@@ -34,7 +36,7 @@ async function readError(response: Response, fallback: string, language = "hi"):
   }
 }
 
-export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPanelProps) {
+export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerReady, onPlayingChange }: AskPanelProps) {
   const copy = uiCopy(language);
   const flow = flowCopy(language);
   const askError = bilingual(copy.couldNotAsk, "Could not ask the book.");
@@ -123,6 +125,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
       }
       setAnswer(data);
       setLastQuestion(asked);
+      onAnswerReady?.();
     } catch (caught) {
       if (caught instanceof Error && caught.name === "AbortError") {
         setError(
@@ -204,31 +207,31 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
         <label className="quiz-label sr-only" htmlFor="ask-question">
           {copy.askTheBook}
         </label>
-        <div className="input-capsule">
-          <input
-            id="ask-question"
-            className="capsule-input"
-            value={question}
-            disabled={busy || preparing}
-            onChange={(event) => setQuestion(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void ask("short");
-              }
-            }}
-          />
-          <MicButton
-            disabled={busy || preparing}
-            engine="saaras"
-            language={language}
-            onTranscript={setQuestion}
-            onError={setError}
-          />
-        </div>
-        <div className="actions">
+        <div className="ask-input-row">
+          <div className="input-capsule">
+            <input
+              id="ask-question"
+              className="capsule-input"
+              value={question}
+              disabled={busy || preparing}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void ask("short");
+                }
+              }}
+            />
+            <MicButton
+              disabled={busy || preparing}
+              engine="saaras"
+              language={language}
+              onTranscript={setQuestion}
+              onError={setError}
+            />
+          </div>
           <button
-            className="button btn-sm"
+            className="button ask-submit-btn"
             type="button"
             disabled={busy || preparing || !question.trim()}
             onClick={() => void ask("short")}
@@ -301,6 +304,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi" }: AskPane
           parts={audio.parts}
           language={language}
           languageLabel={copy.yourAnswer}
+          onPlayingChange={onPlayingChange}
         />
       ) : null}
     </section>

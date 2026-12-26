@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HeadphonesIcon, PauseIcon, PlayIcon, RefreshIcon } from "@/components/Icons";
+import { AudioSilkRibbon, HeadphonesIcon, PauseIcon, PlayIcon, RefreshIcon } from "@/components/Icons";
 import { nextAudioPart } from "@/lib/audio-parts";
 import { audioPartLabel, flowCopy } from "@/lib/flow-copy";
 import { uiCopy } from "@/lib/ui-copy";
@@ -11,6 +11,7 @@ type AudioPlayerProps = {
   parts: number;
   language?: string;
   languageLabel?: string;
+  onPlayingChange?: (playing: boolean) => void;
 };
 
 const PLAYBACK_RATES = [0.85, 1, 1.25, 1.5] as const;
@@ -25,7 +26,7 @@ function formatTime(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
-export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: AudioPlayerProps) {
+export function AudioPlayer({ hash, parts, language = "hi", languageLabel, onPlayingChange }: AudioPlayerProps) {
   const [part, setPart] = useState(0);
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -34,10 +35,21 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: Aud
   const [rateIndex, setRateIndex] = useState(1);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playWhenReadyRef = useRef(false);
+  const onPlayingChangeRef = useRef(onPlayingChange);
   const src = `/api/audio?hash=${encodeURIComponent(hash)}&part=${part}`;
   const label = languageLabel ?? audioPartLabel(language, part + 1, parts);
   const rate = PLAYBACK_RATES[rateIndex] ?? 1;
   const progress = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  useEffect(() => {
+    onPlayingChangeRef.current = onPlayingChange;
+  }, [onPlayingChange]);
+
+  useEffect(() => {
+    return () => {
+      onPlayingChangeRef.current?.(false);
+    };
+  }, [hash]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -104,13 +116,7 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: Aud
           <p className="deck-label">{label}</p>
         </div>
         <div className="deck-head-right">
-          <span className="deck-eq" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-          </span>
+          <AudioSilkRibbon playing={playing} />
           <button
             className="deck-rate-btn"
             type="button"
@@ -129,8 +135,14 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: Aud
         preload="metadata"
         src={src}
         aria-label={label}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPlay={() => {
+          setPlaying(true);
+          onPlayingChangeRef.current?.(true);
+        }}
+        onPause={() => {
+          setPlaying(false);
+          onPlayingChangeRef.current?.(false);
+        }}
         onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
         onLoadedMetadata={(event) => {
           event.currentTarget.playbackRate = rate;
@@ -145,10 +157,12 @@ export function AudioPlayer({ hash, parts, language = "hi", languageLabel }: Aud
             setPart(next);
           } else {
             setPlaying(false);
+            onPlayingChangeRef.current?.(false);
           }
         }}
         onError={() => {
           setPlaying(false);
+          onPlayingChangeRef.current?.(false);
           setFailed(true);
         }}
         onLoadedData={(event) => {
