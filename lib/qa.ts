@@ -300,7 +300,7 @@ function shortSystem(languageRaw?: string): string {
   return [
     "Answer only from the book text.",
     'Return JSON only: {"answer":"...","quote":"...","found":true}.',
-    `Write a clear, helpful, complete 2 to 3 sentence grounded answer in ${lang.englishName} (${lang.nativeName}), using the native script (avoid overly terse 3-4 word stubs).`,
+    `Write a fuller, helpful, well-grounded answer in 2 to 3 concise sentences in ${lang.englishName} (${lang.nativeName}), using the native script (never a terse 4-5 word stub).`,
     "When the book text answers the question (directly or clearly from the described events), set found to true and copy one complete exact verbatim supporting sentence from the book text into quote.",
     "Keep quote verbatim in the exact original language and script of the book text; never translate quote, and always end quote at a complete sentence boundary.",
     `Only set found to false when the book text genuinely does not contain the answer; in that case leave quote empty and say clearly in ${lang.englishName} that the book does not contain the answer.`,
@@ -386,6 +386,17 @@ export function verifyQuoteInSource(quote: string, source: string): string {
   return "";
 }
 
+const ABBR_DOT_TOKEN = "\uE000";
+const ABBR_PATTERN = /\b(Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr)\./gi;
+
+function protectAbbreviations(text: string): string {
+  return text.replace(ABBR_PATTERN, `$1${ABBR_DOT_TOKEN}`);
+}
+
+function restoreAbbreviations(text: string): string {
+  return text.replaceAll(ABBR_DOT_TOKEN, ".");
+}
+
 function splitSourceSentences(source: string): string[] {
   const normalized = source.replace(/\r\n/g, "\n");
   const lines = normalized
@@ -394,9 +405,9 @@ function splitSourceSentences(source: string): string[] {
     .filter((line) => line.length > 0 && !/^\[Page\s+\d+\]$/i.test(line));
   const sentences: string[] = [];
   for (const line of lines) {
-    const parts = line
-      .split(/(?<=[।.?!])\s+/)
-      .map((part) => part.trim())
+    const parts = protectAbbreviations(line)
+      .split(/(?<=[।॥.?!])\s+/)
+      .map((part) => restoreAbbreviations(part).trim())
       .filter((part) => part.length >= 12);
     if (parts.length > 0) {
       sentences.push(...parts);
@@ -486,7 +497,7 @@ export function trimQuoteCleanly(quote: string, maxChars = 260): string {
   if (!clean || clean.length <= maxChars) {
     return clean;
   }
-  const slice = clean.slice(0, maxChars);
+  const slice = protectAbbreviations(clean.slice(0, maxChars));
   const sentenceEnd = Math.max(
     slice.lastIndexOf("।"),
     slice.lastIndexOf("॥"),
@@ -495,13 +506,13 @@ export function trimQuoteCleanly(quote: string, maxChars = 260): string {
     slice.lastIndexOf("?"),
   );
   if (sentenceEnd >= Math.floor(maxChars * 0.45)) {
-    return slice.slice(0, sentenceEnd + 1).trim();
+    return restoreAbbreviations(slice.slice(0, sentenceEnd + 1)).trim();
   }
   const wordEnd = slice.lastIndexOf(" ");
   if (wordEnd >= Math.floor(maxChars * 0.5)) {
-    return `${slice.slice(0, wordEnd).trim()}...`;
+    return `${restoreAbbreviations(slice.slice(0, wordEnd)).trim()}...`;
   }
-  return slice.trim();
+  return restoreAbbreviations(slice).trim();
 }
 
 export function normalizeQaResult(
