@@ -174,6 +174,10 @@ export function AskPanel({
     setBusyMode(effectiveMode);
     setError("");
     setAudio(null);
+    if (effectiveMode !== "explain") {
+      setLastQuestion(asked);
+      setQuestion("");
+    }
     const timer = window.setTimeout(
       () => controller.abort(),
       longBook ? LONG_ASK_TIMEOUT_MS : ASK_TIMEOUT_MS,

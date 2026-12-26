@@ -65,6 +65,7 @@ export type ReaderCopy = {
   uploadShortHint: string;
   shelfMetaHindi: string;
   shelfMetaEnglish: string;
+  noMissedEmpty: string;
 };
 
 const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
@@ -130,9 +131,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "मूल",
     readInLanguage: "हिन्दी में पढ़ें",
     translatingPage: "यह पृष्ठ हिन्दी में तैयार हो रहा है...",
-    uploadShortHint: "टेक्स्ट या स्कैन PDF अपलोड करें · 4 MB / 20 पृष्ठ तक",
+    uploadShortHint: "टेक्स्ट PDF (25 MB तक) · स्कैन PDF (4 MB / 20 पृष्ठ तक)",
     shelfMetaHindi: "4 भाग · हिन्दी · साथ-साथ ऑडियो",
     shelfMetaEnglish: "2 भाग · अंग्रेज़ी · अनुवाद उपलब्ध",
+    noMissedEmpty: "अभी कोई छूटा प्रश्न नहीं है। अध्याय पढ़कर प्रश्नोत्तरी हल करें।",
   },
   bn: {
     backToLibrary: "লাইব্রেরি",
@@ -196,9 +198,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "মূল",
     readInLanguage: "বাংলায় পড়ুন",
     translatingPage: "এই পৃষ্ঠা বাংলায় অনুবাদ হচ্ছে...",
-    uploadShortHint: "টেক্সট বা স্ক্যান PDF আপলোড করুন · 4 MB / 20 পৃষ্ঠা",
+    uploadShortHint: "টেক্সট PDF (25 MB পর্যন্ত) · স্ক্যান PDF (4 MB / 20 পৃষ্ঠা)",
     shelfMetaHindi: "4 অংশ · হিন্দি · অডিওসহ",
     shelfMetaEnglish: "2 অংশ · ইংরেজি · অনুবাদ উপলব্ধ",
+    noMissedEmpty: "এখনো কোনো বাদ পড়া প্রশ্ন নেই। অধ্যায় পড়ে কুইজ সমাধান করুন।",
   },
   ta: {
     backToLibrary: "நூலகம்",
@@ -262,9 +265,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "மூலம்",
     readInLanguage: "தமிழில் படியுங்கள்",
     translatingPage: "இந்தப் பக்கம் தமிழில் மொழிபெயர்க்கப்படுகிறது...",
-    uploadShortHint: "உரை அல்லது ஸ்கேன் PDF சேர்க்கவும் · 4 MB / 20 பக்கங்கள்",
+    uploadShortHint: "உரை PDF (25 MB வரை) · ஸ்கேன் PDF (4 MB / 20 பக்கங்கள்)",
     shelfMetaHindi: "4 பகுதிகள் · இந்தி · ஒலி வாசிப்பு",
     shelfMetaEnglish: "2 பகுதிகள் · ஆங்கிலம் · மொழிபெயர்ப்பு",
+    noMissedEmpty: "தவறவிட்ட கேள்விகள் எதுவும் இல்லை. அத்தியாயத்தைப் படித்து வினாடி வினா எழுதுங்கள்.",
   },
   te: {
     backToLibrary: "గ్రంథాలయం",
@@ -328,9 +332,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "మూలం",
     readInLanguage: "తెలుగులో చదవండి",
     translatingPage: "ఈ పేజీ తెలుగులోకి అనువదించబడుతోంది...",
-    uploadShortHint: "టెక్స్ట్ లేదా స్కాన్ PDF అప్‌లోడ్ చేయండి · 4 MB / 20 పేజీలు",
+    uploadShortHint: "టెక్స్ట్ PDF (25 MB వరకు) · స్కాన్ PDF (4 MB / 20 పేజీలు)",
     shelfMetaHindi: "4 భాగాలు · హిందీ · ఆడియోతో",
     shelfMetaEnglish: "2 భాగాలు · ఇంగ్లీష్ · అనువాదం",
+    noMissedEmpty: "ఇంకా తప్పిన ప్రశ్నలు ఏవీ లేవు. అధ్యాయం చదివి క్విజ్ ప్రయత్నించండి.",
   },
   gu: {
     backToLibrary: "પુસ્તકાલય",
@@ -394,9 +399,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "મૂળ",
     readInLanguage: "ગુજરાતીમાં વાંચો",
     translatingPage: "આ પૃષ્ઠ ગુજરાતીમાં અનુવાદ થઈ રહ્યું છે...",
-    uploadShortHint: "ટેક્સ્ટ કે સ્કેન PDF અપલોડ કરો · 4 MB / 20 પૃષ્ઠ",
+    uploadShortHint: "ટેક્સ્ટ PDF (25 MB સુધી) · સ્કેન PDF (4 MB / 20 પૃષ્ઠ)",
     shelfMetaHindi: "4 વિભાગ · હિન્દી · ઓડિયો સાથે",
     shelfMetaEnglish: "2 વિભાગ · અંગ્રેજી · અનુવાદ ઉપલબ્ધ",
+    noMissedEmpty: "હજુ કોઈ છૂટેલો પ્રશ્ન નથી. પ્રકરણ વાંચીને ક્વિઝ ઉકેલો.",
   },
   kn: {
     backToLibrary: "ಗ್ರಂಥಾಲಯ",
@@ -460,9 +466,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "ಮೂಲ",
     readInLanguage: "ಕನ್ನಡದಲ್ಲಿ ಓದಿ",
     translatingPage: "ಈ ಪುಟವನ್ನು ಕನ್ನಡಕ್ಕೆ ಅನುವಾದಿಸಲಾಗುತ್ತಿದೆ...",
-    uploadShortHint: "ಪಠ್ಯ ಅಥವಾ ಸ್ಕ್ಯಾನ್ PDF ಅಪ್‌ಲೋಡ್ ಮಾಡಿ · 4 MB / 20 ಪುಟಗಳು",
+    uploadShortHint: "ಪಠ್ಯ PDF (25 MB ವರೆಗೆ) · ಸ್ಕ್ಯಾನ್ PDF (4 MB / 20 ಪುಟಗಳು)",
     shelfMetaHindi: "4 ಭಾಗಗಳು · ಹಿಂದಿ · ಆಡಿಯೋ ಸಹಿತ",
     shelfMetaEnglish: "2 ಭಾಗಗಳು · ಇಂಗ್ಲಿಷ್ · ಅನುವಾದ",
+    noMissedEmpty: "ಇನ್ನೂ ಯಾವುದೇ ತಪ್ಪಿದ ಪ್ರಶ್ನೆಗಳಿಲ್ಲ. ಅಧ್ಯಾಯ ಓದಿ ಕ್ವಿಜ್ ಪ್ರಯತ್ನಿಸಿ.",
   },
   ml: {
     backToLibrary: "ലൈബ്രറി",
@@ -526,9 +533,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "മൂലം",
     readInLanguage: "മലയാളത്തിൽ വായിക്കാം",
     translatingPage: "ഈ പേജ് മലയാളത്തിലേക്ക് വിവർത്തനം ചെയ്യുന്നു...",
-    uploadShortHint: "ടെക്സ്റ്റ് അല്ലെങ്കിൽ സ്കാൻ PDF · 4 MB / 20 പേജുകൾ",
+    uploadShortHint: "ടെക്സ്റ്റ് PDF (25 MB വരെ) · സ്കാൻ PDF (4 MB / 20 പേജുകൾ)",
     shelfMetaHindi: "4 ഭാഗങ്ങൾ · ഹിന്ദി · ഓഡിയോ സഹിതം",
     shelfMetaEnglish: "2 ഭാഗങ്ങൾ · ഇംഗ്ലീഷ് · വിവർത്തനം",
+    noMissedEmpty: "വിട്ടുപോയ ചോദ്യങ്ങളൊന്നുമില്ല. അധ്യായം വായിച്ച് ക്വിസ് പൂർത്തിയാക്കൂ.",
   },
   mr: {
     backToLibrary: "ग्रंथालय",
@@ -592,9 +600,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "मूळ",
     readInLanguage: "मराठीत वाचा",
     translatingPage: "हे पान मराठीत भाषांतरित होत आहे...",
-    uploadShortHint: "मजकूर किंवा स्कॅन PDF अपलोड करा · 4 MB / 20 पाने",
+    uploadShortHint: "मजकूर PDF (25 MB पर्यंत) · स्कॅन PDF (4 MB / 20 पाने)",
     shelfMetaHindi: "4 भाग · हिंदी · ऑडिओसह",
     shelfMetaEnglish: "2 भाग · इंग्रजी · भाषांतर उपलब्ध",
+    noMissedEmpty: "अजून कोणताही सुटलेला प्रश्न नाही. अध्याय वाचून क्विझ सोडवा.",
   },
   pa: {
     backToLibrary: "ਲਾਇਬ੍ਰੇਰੀ",
@@ -658,9 +667,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "ਮੂਲ",
     readInLanguage: "ਪੰਜਾਬੀ ਵਿੱਚ ਪੜ੍ਹੋ",
     translatingPage: "ਇਹ ਪੰਨਾ ਪੰਜਾਬੀ ਵਿੱਚ ਅਨੁਵਾਦ ਹੋ ਰਿਹਾ ਹੈ...",
-    uploadShortHint: "ਟੈਕਸਟ ਜਾਂ ਸਕੈਨ PDF ਅੱਪਲੋਡ ਕਰੋ · 4 MB / 20 ਪੰਨੇ",
+    uploadShortHint: "ਟੈਕਸਟ PDF (25 MB ਤੱਕ) · ਸਕੈਨ PDF (4 MB / 20 ਪੰਨੇ)",
     shelfMetaHindi: "4 ਭਾਗ · ਹਿੰਦੀ · ਆਡੀਓ ਸਮੇਤ",
     shelfMetaEnglish: "2 ਭਾਗ · ਅੰਗਰੇਜ਼ੀ · ਅਨੁਵਾਦ ਉਪਲਬਧ",
+    noMissedEmpty: "ਹਾਲੇ ਕੋਈ ਛੁੱਟਿਆ ਸਵਾਲ ਨਹੀਂ ਹੈ। ਅਧਿਆਇ ਪੜ੍ਹ ਕੇ ਕੁਇਜ਼ ਹੱਲ ਕਰੋ।",
   },
   od: {
     backToLibrary: "ପାଠାଗାର",
@@ -724,9 +734,10 @@ const READER_COPY: Record<OutputLanguageId, ReaderCopy> = {
     originalView: "ମୂଳ",
     readInLanguage: "ଓଡ଼ିଆରେ ପଢନ୍ତୁ",
     translatingPage: "ଏହି ପୃଷ୍ଠା ଓଡ଼ିଆରେ ଅନୁବାଦ ହେଉଛି...",
-    uploadShortHint: "ଟେକ୍ସ୍ଟ କିମ୍ବା ସ୍କାନ PDF · 4 MB / 20 ପୃଷ୍ଠା",
+    uploadShortHint: "ଟେକ୍ସ୍ଟ PDF (25 MB ପର୍ଯ୍ୟନ୍ତ) · ସ୍କାନ PDF (4 MB / 20 ପୃଷ୍ଠା)",
     shelfMetaHindi: "4 ଭାଗ · ହିନ୍ଦୀ · ଅଡିଓ ସହିତ",
     shelfMetaEnglish: "2 ଭାଗ · ଇଂରାଜୀ · ଅନୁବାଦ ଉପଲବ୍ଧ",
+    noMissedEmpty: "ଏବେ କୌଣସି ଛାଡିଯାଇଥିବା ପ୍ରଶ୍ନ ନାହିଁ। ଅଧ୍ୟାୟ ପଢି କୁଇଜ ସମାଧାନ କରନ୍ତୁ।",
   },
 };
 

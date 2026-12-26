@@ -72,7 +72,7 @@ export function BrandMarkIcon({ className, size = 28 }: IconProps) {
         strokeLinejoin="round"
       />
       <path d="M16 12.1V22.7" stroke="#FAF7F2" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="22.8" cy="8.4" r="2.6" fill="#C8923A" />
+      <circle cx="22.8" cy="8.4" r="2.6" fill="#C49034" />
     </svg>
   );
 }
@@ -596,11 +596,11 @@ export function InteractiveBookVisual({
       <svg className="book3d-ribbon" viewBox="0 0 220 42" fill="none">
         <defs>
           <linearGradient id="hero-silk-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#DFB05A" stopOpacity="0.08" />
-            <stop offset="28%" stopColor="#DFB05A" />
-            <stop offset="56%" stopColor="#C8923A" />
-            <stop offset="84%" stopColor="#9E6E22" />
-            <stop offset="100%" stopColor="#9E6E22" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#E2BE74" stopOpacity="0.08" />
+            <stop offset="28%" stopColor="#E2BE74" />
+            <stop offset="56%" stopColor="#C49034" />
+            <stop offset="84%" stopColor="#96681B" />
+            <stop offset="100%" stopColor="#96681B" stopOpacity="0.06" />
           </linearGradient>
         </defs>
         <path

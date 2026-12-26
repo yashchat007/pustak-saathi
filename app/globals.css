@@ -14,25 +14,25 @@
   --hairline-strong: #d5cbb9;
   --accent: #111111;
   --accent-dark: #242424;
-  --accent-soft: #f6ecdc;
-  --gold: #c8923a;
-  --gold-soft: #f6ecdc;
-  --ochre: #c8923a;
-  --ochre-soft: #f6ecdc;
+  --accent-soft: #f7efe0;
+  --gold: #c49034;
+  --gold-soft: #f7efe0;
+  --ochre: #c49034;
+  --ochre-soft: #f7efe0;
   --lavender: #111111;
   --lavender-deep: #242424;
-  --lavender-soft: #f6ecdc;
-  --lavender-mist: rgba(200, 146, 58, 0.14);
-  --lavender-border: rgba(200, 146, 58, 0.34);
-  --indigo-glow: #c8923a;
+  --lavender-soft: #f7efe0;
+  --lavender-mist: rgba(196, 144, 52, 0.14);
+  --lavender-border: rgba(196, 144, 52, 0.34);
+  --indigo-glow: #c49034;
   --obsidian: #141413;
   --obsidian-soft: #1f1f1d;
   --obsidian-ink: #ffffff;
   --obsidian-muted: #a6a197;
-  --ok: #9e6f24;
-  --ok-soft: #f6ecdc;
-  --warn: #9e6f24;
-  --warn-soft: #f6ecdc;
+  --ok: #96681b;
+  --ok-soft: #f7efe0;
+  --warn: #96681b;
+  --warn-soft: #f7efe0;
   --err: #a83c32;
   --err-soft: #fbf0ee;
   --shadow-card: 0 1px 2px rgba(17, 17, 17, 0.04), 0 12px 28px -18px rgba(17, 17, 17, 0.1);
@@ -217,7 +217,7 @@ button {
 }
 
 .brand-wordmark {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-variation-settings: "SOFT" 50, "WONK" 1;
   font-size: 1.26rem;
   font-weight: 600;
@@ -431,7 +431,7 @@ button {
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--accent-soft);
-  border: 1px solid rgba(200, 146, 58, 0.22);
+  border: 1px solid rgba(196, 144, 52, 0.22);
 }
 
 .eyebrow-dot {
@@ -442,7 +442,7 @@ button {
 }
 
 .hero h1 {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-variation-settings: "SOFT" 50, "WONK" 1;
   font-size: clamp(2.55rem, 5.2vw, 4rem);
   font-weight: 560;
@@ -729,7 +729,7 @@ button {
   border-style: solid;
   border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 4px rgba(200, 146, 58, 0.14);
+  box-shadow: 0 0 0 4px rgba(196, 144, 52, 0.14);
 }
 
 .dropzone.has-file {
@@ -872,7 +872,7 @@ button {
 
 @media (hover: hover) and (pointer: fine) {
   .sample-book-card:hover:not(:disabled) {
-    border-color: rgba(200, 146, 58, 0.28);
+    border-color: rgba(196, 144, 52, 0.28);
     transform: translateY(-4px);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 18px 34px -18px rgba(35, 34, 32, 0.22);
   }
@@ -951,7 +951,7 @@ button {
 }
 
 .book-cover-title.is-latin {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-style: italic;
 }
 
@@ -1025,7 +1025,7 @@ button {
   padding: 6px 12px;
   border-radius: 999px;
   background: var(--accent-soft);
-  border: 1px solid rgba(200, 146, 58, 0.28);
+  border: 1px solid rgba(196, 144, 52, 0.28);
   color: var(--accent-dark);
   font-size: 0.82rem;
   font-weight: 650;
@@ -1583,7 +1583,7 @@ button {
 }
 
 .constellation-node.is-ready:not(.is-done) .constellation-badge {
-  background: rgba(200, 146, 58, 0.1);
+  background: rgba(196, 144, 52, 0.1);
   color: #111111;
 }
 
@@ -1597,7 +1597,7 @@ button {
 }
 
 .constellation-node.is-next:not(.is-active) {
-  border-color: rgba(200, 146, 58, 0.34);
+  border-color: rgba(196, 144, 52, 0.34);
   background: #ffffff;
 }
 
@@ -1610,7 +1610,7 @@ button {
 .constellation-node.is-active {
   background: #ffffff;
   color: #111111;
-  border-color: rgba(200, 146, 58, 0.22);
+  border-color: rgba(196, 144, 52, 0.22);
   box-shadow: 0 3px 8px -3px rgba(33, 37, 41, 0.16);
 }
 
@@ -2055,103 +2055,22 @@ button {
   transition: background-color 260ms var(--ease), color 260ms var(--ease), border-color 260ms var(--ease);
 }
 
-.reading-pane[data-paper="mist"] {
-  background: #f5f0e6;
-  border-color: #e4dccd;
-}
 
-.reading-pane[data-paper="night"] {
-  background: #1a1613;
-  border-color: #322b25;
-  color: #f5f0e7;
-  box-shadow: 0 24px 54px -26px rgba(15, 11, 8, 0.72);
-}
 
-.reading-pane[data-paper="night"] .folio-title-group h2,
-.reading-pane[data-paper="night"] .summary {
-  color: #f5f0e7;
-}
 
-.reading-pane[data-paper="night"] .meta,
-.reading-pane[data-paper="night"] .english-folio-head,
-.reading-pane[data-paper="night"] .english-folio-body {
-  color: #969087;
-}
 
-.reading-pane[data-paper="night"] .script-tag {
-  background: rgba(200, 146, 58, 0.2);
-  border-color: rgba(229, 114, 77, 0.36);
-  color: #f7c7b5;
-}
 
-.reading-pane[data-paper="night"] .read-scale-group,
-.reading-pane[data-paper="night"] .paper-tone-group,
-.reading-pane[data-paper="night"] .button.secondary,
-.reading-pane[data-paper="night"] .share-btn {
-  background: #28221d;
-  border-color: #3c342d;
-  color: #f5f0e7;
-}
 
-.reading-pane[data-paper="night"] .read-scale-btn {
-  color: #ece6dc;
-}
 
-.reading-pane[data-paper="night"] .read-scale-btn + .read-scale-btn {
-  border-left-color: #3c342d;
-}
 
-.reading-pane[data-paper="night"] .narration-sentence.is-active {
-  background: rgba(245, 158, 11, 0.24);
-  box-shadow: inset 0 -2px 0 rgba(251, 191, 36, 0.8);
-  color: #ffffff;
-}
 
-.reading-pane[data-paper="night"] .english-folio {
-  border-top-color: #322b25;
-}
 
-.reading-pane[data-paper="night"] .reading-progress-bar {
-  background: #322b25;
-}
 
-.paper-tone-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
-  border-radius: 999px;
-  border: 1px solid var(--hairline-strong);
-  background: var(--card);
-}
 
-.paper-tone-dot {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(0, 0, 0, 0.22);
-  padding: 0;
-  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), border-color 160ms var(--ease);
-}
 
-.paper-tone-dot.is-day {
-  background: #ffffff;
-}
 
-.paper-tone-dot.is-mist {
-  background: #eee5d5;
-}
 
-.paper-tone-dot.is-night {
-  background: #1a1613;
-  border-color: rgba(255, 255, 255, 0.35);
-}
 
-.paper-tone-dot.is-active {
-  transform: scale(1.14);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.22);
-}
 
 .companion-rail {
   padding: 0 0 44px;
@@ -2342,7 +2261,7 @@ button {
 }
 
 .audio-deck.is-playing {
-  border-color: rgba(200, 146, 58, 0.52);
+  border-color: rgba(196, 144, 52, 0.52);
   animation: deckBreath 2.8s ease-in-out infinite;
 }
 
@@ -2753,7 +2672,7 @@ button {
 }
 
 .quote:lang(en) {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-style: italic;
   font-size: 0.94rem;
   line-height: 1.62;
@@ -2849,11 +2768,11 @@ button {
 
 .celebration-sparks i:nth-child(1) { --spark-x: 0px; --spark-y: -74px; background: #111111; }
 .celebration-sparks i:nth-child(2) { --spark-x: 54px; --spark-y: -52px; background: #e88b38; animation-delay: 40ms; }
-.celebration-sparks i:nth-child(3) { --spark-x: 74px; --spark-y: 0px; background: #9e6f24; animation-delay: 80ms; }
+.celebration-sparks i:nth-child(3) { --spark-x: 74px; --spark-y: 0px; background: #96681b; animation-delay: 80ms; }
 .celebration-sparks i:nth-child(4) { --spark-x: 52px; --spark-y: 54px; background: #8c5a3c; animation-delay: 50ms; }
 .celebration-sparks i:nth-child(5) { --spark-x: 0px; --spark-y: 74px; background: #f4b266; animation-delay: 90ms; }
 .celebration-sparks i:nth-child(6) { --spark-x: -54px; --spark-y: 52px; background: #111111; animation-delay: 30ms; }
-.celebration-sparks i:nth-child(7) { --spark-x: -74px; --spark-y: 0px; background: #9e6f24; animation-delay: 70ms; }
+.celebration-sparks i:nth-child(7) { --spark-x: -74px; --spark-y: 0px; background: #96681b; animation-delay: 70ms; }
 .celebration-sparks i:nth-child(8) { --spark-x: -52px; --spark-y: -54px; background: #111111; animation-delay: 100ms; }
 
 .quiz-celebration-pill {
@@ -2909,7 +2828,7 @@ button {
 }
 
 .score-ring-center strong {
-  font-family: var(--font-display), Georgia, serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-variation-settings: "SOFT" 50, "WONK" 1;
   font-size: 1.9rem;
   line-height: 1;
@@ -3031,8 +2950,8 @@ button {
 }
 
 @keyframes deckBreath {
-  0%, 100% { box-shadow: 0 16px 34px -18px rgba(33, 37, 41, 0.56), 0 0 0 0 rgba(200, 146, 58, 0.14); }
-  50% { box-shadow: 0 20px 40px -16px rgba(33, 37, 41, 0.64), 0 0 0 4px rgba(200, 146, 58, 0.2); }
+  0%, 100% { box-shadow: 0 16px 34px -18px rgba(33, 37, 41, 0.56), 0 0 0 0 rgba(196, 144, 52, 0.14); }
+  50% { box-shadow: 0 20px 40px -16px rgba(33, 37, 41, 0.64), 0 0 0 4px rgba(196, 144, 52, 0.2); }
 }
 
 @keyframes markerSweep {
@@ -3387,7 +3306,7 @@ button {
   color: #ffffff;
   font-size: 0.92rem;
   font-weight: 650;
-  box-shadow: 0 10px 24px -10px rgba(200, 146, 58, 0.55);
+  box-shadow: 0 10px 24px -10px rgba(196, 144, 52, 0.55);
   transition: transform 180ms var(--ease), box-shadow 200ms var(--ease), background-color 160ms var(--ease);
 }
 
@@ -3441,7 +3360,7 @@ button {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(200, 146, 58, 0.08), transparent 64%);
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(196, 144, 52, 0.08), transparent 64%);
   transition: opacity 280ms var(--ease);
 }
 
@@ -3476,7 +3395,7 @@ button {
   padding: 3px 10px;
   border-radius: 999px;
   background: var(--accent-soft);
-  border: 1px solid rgba(200, 146, 58, 0.22);
+  border: 1px solid rgba(196, 144, 52, 0.22);
   color: var(--accent-dark);
   font-size: 0.72rem;
   font-weight: 700;
@@ -3665,7 +3584,7 @@ button {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(200, 146, 58, 0.11), transparent 64%);
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(196, 144, 52, 0.11), transparent 64%);
   transition: opacity 260ms var(--ease);
 }
 
@@ -3753,9 +3672,6 @@ button {
     background: rgba(254, 240, 138, 0.38);
   }
 
-  .reading-pane[data-paper="night"] .narration-sentence:hover:not(.is-active) {
-    background: rgba(245, 158, 11, 0.12);
-  }
 }
 
 .narration-sentence.is-active {
@@ -3772,9 +3688,9 @@ button {
 }
 
 @keyframes playRingPulse {
-  0% { box-shadow: 0 0 0 0 rgba(200, 146, 58, 0.5); }
-  70% { box-shadow: 0 0 0 10px rgba(200, 146, 58, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(200, 146, 58, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(196, 144, 52, 0.5); }
+  70% { box-shadow: 0 0 0 10px rgba(196, 144, 52, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(196, 144, 52, 0); }
 }
 
 /* Ask Mode Switch & Talk to a Character */
@@ -3822,7 +3738,7 @@ button {
 .ask-mode-thumb.is-character {
   transform: translateX(100%);
   background: #f6f0e7;
-  border-color: rgba(200, 146, 58, 0.34);
+  border-color: rgba(196, 144, 52, 0.34);
 }
 
 .ask-mode-tab {
@@ -3862,7 +3778,7 @@ button {
   padding: 11px 12px;
   border-radius: 12px;
   background: #f6f0e7;
-  border: 1px solid rgba(200, 146, 58, 0.22);
+  border: 1px solid rgba(196, 144, 52, 0.22);
   animation: characterDropIn 280ms var(--ease) both;
 }
 
@@ -4118,7 +4034,7 @@ button {
 .demo-bar-badge {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(200, 146, 58, 0.22);
+  background: rgba(196, 144, 52, 0.22);
   border: 1px solid rgba(240, 125, 86, 0.5);
   color: #fbd3c2;
   font-size: 0.7rem;
@@ -4208,7 +4124,7 @@ button {
 
 /* === READ-WHILE-HEARING CALM REDESIGN === */
 
-.studio[data-paper="day"] {
+.studio {
   --bg: #faf7f2;
   --paper: #faf7f2;
   --card: #ffffff;
@@ -4222,55 +4138,12 @@ button {
   --hairline-strong: rgba(35, 34, 32, 0.18);
   --accent: #111111;
   --accent-dark: #242424;
-  --accent-soft: #f6ecdc;
-  --ochre: #c8923a;
-  --ochre-soft: #f6ecdc;
+  --accent-soft: #f7efe0;
+  --ochre: #c49034;
+  --ochre-soft: #f7efe0;
 }
 
-.studio[data-paper="mist"] {
-  --bg: #efece4;
-  --paper: #efece4;
-  --card: #f4f1ea;
-  --surface: #e5e1d7;
-  --surface-subtle: #ebe7de;
-  --surface-hover: #dcd7cc;
-  --ink: #252422;
-  --ink-mid: #4e4b45;
-  --ink-soft: #746f67;
-  --hairline: rgba(37, 36, 34, 0.11);
-  --hairline-strong: rgba(37, 36, 34, 0.2);
-  --accent: #111111;
-  --accent-dark: #242424;
-  --accent-soft: #f6ecdc;
-  --ochre: #c8923a;
-  --ochre-soft: #efe3c9;
-}
 
-.studio[data-paper="night"] {
-  --bg: #181b1e;
-  --paper: #181b1e;
-  --card: #1f2327;
-  --surface: #252a2f;
-  --surface-subtle: #202428;
-  --surface-hover: #2c3238;
-  --ink: #e5e1d9;
-  --ink-mid: #c2bdb3;
-  --ink-soft: #969087;
-  --hairline: rgba(229, 225, 217, 0.12);
-  --hairline-strong: rgba(229, 225, 217, 0.22);
-  --accent: #d4a14c;
-  --accent-dark: #e2b86d;
-  --accent-soft: rgba(212, 161, 76, 0.16);
-  --ochre: #d4a14c;
-  --ochre-soft: rgba(207, 160, 103, 0.18);
-  --lavender: #d4a14c;
-  --lavender-soft: rgba(212, 161, 76, 0.16);
-  --ok: #d4a14c;
-  --ok-soft: rgba(212, 161, 76, 0.16);
-  --err: #dc867d;
-  --err-soft: rgba(220, 134, 125, 0.16);
-  color-scheme: dark;
-}
 
 .studio {
   position: relative;
@@ -4309,7 +4182,7 @@ button {
   height: min(56vw, 680px);
   top: -18%;
   left: -10%;
-  background: radial-gradient(circle, rgba(200, 146, 58, 0.2), transparent 68%);
+  background: radial-gradient(circle, rgba(196, 144, 52, 0.2), transparent 68%);
   transform: translate3d(calc(var(--px) * 0.55), calc(var(--py) * 0.45), 0);
 }
 
@@ -4318,17 +4191,11 @@ button {
   height: min(52vw, 640px);
   bottom: -22%;
   right: -8%;
-  background: radial-gradient(circle, rgba(200, 146, 58, 0.17), transparent 68%);
+  background: radial-gradient(circle, rgba(196, 144, 52, 0.17), transparent 68%);
   transform: translate3d(calc(var(--px) * -0.45), calc(var(--py) * -0.35), 0);
 }
 
-.studio[data-paper="night"] .ambient-wash-sage {
-  background: radial-gradient(circle, rgba(212, 161, 76, 0.14), transparent 70%);
-}
 
-.studio[data-paper="night"] .ambient-wash-oat {
-  background: radial-gradient(circle, rgba(207, 160, 103, 0.1), transparent 70%);
-}
 
 .ambient-glyphs {
   position: absolute;
@@ -4341,7 +4208,7 @@ button {
   position: absolute;
   font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), serif;
   font-weight: 400;
-  color: rgba(200, 146, 58, 0.085);
+  color: rgba(196, 144, 52, 0.085);
   user-select: none;
   line-height: 1;
   animation-name: glyphDrift;
@@ -4423,7 +4290,7 @@ button {
 }
 
 .topbar-book-title {
-  font-family: var(--font-display), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: 0.96rem;
   font-weight: 500;
   color: var(--ink);
@@ -4471,10 +4338,6 @@ button {
   color: #ffffff;
 }
 
-.studio[data-paper="night"] .companion-trigger:hover,
-.studio[data-paper="night"] .companion-trigger.is-open {
-  color: #181b1e;
-}
 
 .read-scale-group.is-bar {
   display: inline-flex;
@@ -4499,43 +4362,12 @@ button {
   color: var(--ink);
 }
 
-.paper-tone-group.is-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 4px;
-}
 
-.paper-tone-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  border: 1.5px solid var(--hairline-strong);
-  cursor: pointer;
-  transition: transform 0.2s var(--ease), border-color 0.2s var(--ease);
-}
 
-.paper-tone-dot:hover {
-  transform: scale(1.12);
-}
 
-.paper-tone-dot.is-day {
-  background: #faf7f2;
-}
 
-.paper-tone-dot.is-mist {
-  background: #dfdacf;
-}
 
-.paper-tone-dot.is-night {
-  background: #212529;
-}
 
-.paper-tone-dot.is-active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
-  transform: scale(1.1);
-}
 
 /* Chapter Table of Contents dropdown (no horizontal pills) */
 .toc-control {
@@ -4711,7 +4543,7 @@ button {
 }
 
 .hero-display {
-  font-family: var(--font-display), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: clamp(2.25rem, 5vw, 3.6rem);
   font-weight: 500;
   letter-spacing: -0.025em;
@@ -4841,7 +4673,7 @@ button {
   height: 6px;
   margin-right: 6px;
   border-radius: 999px;
-  background: #c8923a;
+  background: #c49034;
   vertical-align: middle;
 }
 
@@ -4926,7 +4758,7 @@ button {
 }
 
 .resolution-title {
-  font-family: var(--font-display), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: 1.16rem;
   font-weight: 500;
   color: var(--ink);
@@ -5053,7 +4885,7 @@ button {
 }
 
 .shelf-title {
-  font-family: var(--font-display), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: 1.32rem;
   font-weight: 500;
   color: var(--ink);
@@ -5143,7 +4975,7 @@ button {
 }
 
 .cover-title {
-  font-family: var(--font-hindi), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: 1.48rem;
   font-weight: 500;
   line-height: 1.28;
@@ -5151,7 +4983,7 @@ button {
 }
 
 .cover-title.is-latin {
-  font-family: var(--font-display), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: 1.38rem;
 }
 
@@ -5166,7 +4998,7 @@ button {
   gap: 6px;
   font-size: 0.82rem;
   font-weight: 600;
-  color: #c8923a;
+  color: #c49034;
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.16);
@@ -5328,7 +5160,7 @@ button {
 }
 
 .spread-title {
-  font-family: var(--font-display), var(--font-hindi), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: clamp(1.6rem, 3.4vw, 2.3rem);
   font-weight: 500;
   line-height: 1.24;
@@ -5402,7 +5234,7 @@ button {
 }
 
 .reader-subhead {
-  font-family: var(--font-display), var(--font-hindi), var(--font-devanagari), serif;
+  font-family: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Devanagari", serif;
   font-size: 1.32rem;
   font-weight: 500;
   color: var(--ink);
@@ -5425,7 +5257,7 @@ button {
 }
 
 .reader-para:hover {
-  background: rgba(200, 146, 58, 0.045);
+  background: rgba(196, 144, 52, 0.045);
 }
 
 .reader-para.is-selected {
@@ -5661,10 +5493,6 @@ button {
   transition: border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
 }
 
-.studio[data-paper="night"] .audio-deck {
-  background: rgba(33, 37, 41, 0.94);
-  border-color: rgba(229, 225, 217, 0.16);
-}
 
 .audio-deck.is-playing {
   border-color: var(--accent);
@@ -5685,9 +5513,6 @@ button {
   transition: transform 0.2s var(--ease), background-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 
-.studio[data-paper="night"] .deck-play-btn {
-  color: #181b1e;
-}
 
 .deck-play-btn:hover:not(:disabled) {
   background: var(--accent-dark);
@@ -5700,10 +5525,10 @@ button {
 
 @keyframes deckPulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(200, 146, 58, 0.36);
+    box-shadow: 0 0 0 0 rgba(196, 144, 52, 0.36);
   }
   50% {
-    box-shadow: 0 0 0 9px rgba(200, 146, 58, 0);
+    box-shadow: 0 0 0 9px rgba(196, 144, 52, 0);
   }
 }
 
@@ -6004,11 +5829,6 @@ button {
     padding: 0 12px;
     gap: 6px;
   }
-  .topbar-back-label,
-  .paper-tone-group.is-bar,
-  .read-scale-group.is-bar {
-    display: none;
-  }
   .shelf-grid {
     grid-template-columns: 1fr;
   }
@@ -6140,116 +5960,25 @@ button {
   background: rgba(250, 248, 244, 0.97);
 }
 
-.studio[data-paper="mist"] .audio-deck {
-  background: rgba(244, 241, 234, 0.97);
-}
 
-.studio[data-paper="night"] .audio-deck {
-  background: rgba(31, 35, 39, 0.98);
-  border-color: rgba(229, 225, 217, 0.18);
-  box-shadow: 0 18px 46px -14px rgba(0, 0, 0, 0.65);
-}
 
 /* 4. Crisp Night-mode contrast inside Companion Drawer (Ask, Character, Recall, Quiz, Recap) */
-.studio[data-paper="night"] .companion-drawer .ask-panel,
-.studio[data-paper="night"] .companion-drawer .quiz-card,
-.studio[data-paper="night"] .companion-drawer .recall-card,
-.studio[data-paper="night"] .companion-drawer .rail-section {
-  background: var(--card);
-  border-color: var(--hairline);
-  color: var(--ink);
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-mode-switch {
-  background: var(--surface);
-  border-color: var(--hairline);
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-mode-tab {
-  color: var(--ink-mid);
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-mode-tab.is-active {
-  background: var(--accent);
-  color: #181b1e;
-  font-weight: 600;
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-mode-thumb {
-  background: var(--accent);
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-dock,
-.studio[data-paper="night"] .companion-drawer .ask-input,
-.studio[data-paper="night"] .companion-drawer .recall-textarea,
-.studio[data-paper="night"] .companion-drawer .quiz-input {
-  background: var(--surface-subtle);
-  border-color: var(--hairline-strong);
-  color: var(--ink);
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-quote,
-.studio[data-paper="night"] .companion-drawer .ask-user-bubble {
-  background: var(--surface);
-  border-color: var(--hairline);
-  color: var(--ink);
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-panel .button.secondary,
-.studio[data-paper="night"] .companion-drawer .recall-card .button.secondary,
-.studio[data-paper="night"] .companion-drawer .recap-pane .button.secondary {
-  background: var(--surface);
-  border-color: var(--hairline-strong);
-  color: var(--ink);
-}
 
-.studio[data-paper="night"] .companion-drawer .drawer-tab.is-active {
-  background: var(--surface);
-  color: var(--accent);
-}
 
-.studio[data-paper="night"] .companion-drawer .audio-card {
-  background: #14171a;
-  border-color: rgba(229, 225, 217, 0.14);
-}
 
-.studio[data-paper="night"] .resolution-strip {
-  background: rgba(31, 35, 39, 0.72);
-}
 
-.studio[data-paper="night"] .lang-pill {
-  background: var(--card);
-  border-color: var(--hairline);
-  color: var(--ink-mid);
-}
 
-.studio[data-paper="night"] .lang-pill.is-active {
-  background: var(--accent);
-  color: #181b1e;
-}
 
-.studio[data-paper="night"] .toc-trigger,
-.studio[data-paper="night"] .topbar-back-btn,
-.studio[data-paper="night"] .read-scale-group.is-bar,
-.studio[data-paper="night"] .spread-nav-btn {
-  background: var(--card);
-  border-color: var(--hairline);
-  color: var(--ink);
-}
 
-.studio[data-paper="night"] .toc-popover {
-  background: var(--card);
-  border-color: var(--hairline-strong);
-}
 
-.studio[data-paper="night"] .inline-popover {
-  background: var(--surface);
-  border-color: var(--hairline-strong);
-}
 
-.studio[data-paper="night"] .inline-note {
-  background: var(--surface-subtle);
-}
 
 /* 5. Tighten Recap tab AudioPlayer inside 440px drawer so nothing clips */
 .companion-drawer .audio-card {
@@ -6351,12 +6080,6 @@ button {
   -webkit-backdrop-filter: none;
 }
 
-.studio[data-paper="night"] .player.audio-deck {
-  background: var(--surface);
-  border-color: var(--hairline-strong);
-  color: var(--ink);
-  box-shadow: none;
-}
 
 .player.audio-deck .deck-head {
   display: flex;
@@ -6450,7 +6173,7 @@ button {
 /* === FLAGSHIP INK BLACK + WARM IVORY + WARM GOLD === */
 
 /* Theme variants: zero green anywhere */
-.studio[data-paper="day"] {
+.studio {
   --bg: #faf7f2;
   --paper: #faf7f2;
   --card: #ffffff;
@@ -6464,59 +6187,18 @@ button {
   --hairline-strong: #d5cbb9;
   --accent: #111111;
   --accent-dark: #242424;
-  --accent-soft: #f6ecdc;
-  --gold: #c8923a;
-  --gold-soft: #f6ecdc;
-  --ochre: #c8923a;
-  --ochre-soft: #f6ecdc;
+  --accent-soft: #f7efe0;
+  --gold: #c49034;
+  --gold-soft: #f7efe0;
+  --ochre: #c49034;
+  --ochre-soft: #f7efe0;
 }
 
-.studio[data-paper="mist"] {
-  --bg: #f2ece1;
-  --paper: #f2ece1;
-  --card: #f8f4ec;
-  --surface: #e8e0d2;
-  --surface-subtle: #ece5d8;
-  --surface-hover: #dfd6c6;
-  --ink: #161614;
-  --ink-mid: #403d37;
-  --ink-soft: #6e6a63;
-  --hairline: #dfd7c8;
-  --hairline-strong: #cec3b0;
-  --accent: #111111;
-  --accent-dark: #242424;
-  --accent-soft: #f4e7d0;
-  --gold: #c8923a;
-  --gold-soft: #f4e7d0;
-  --ochre: #c8923a;
-  --ochre-soft: #f4e7d0;
-}
 
-.studio[data-paper="night"] {
-  --bg: #141413;
-  --paper: #141413;
-  --card: #1c1c1a;
-  --surface: #232320;
-  --surface-subtle: #1e1e1c;
-  --surface-hover: #2b2b27;
-  --ink: #f2ede4;
-  --ink-mid: #c7c1b6;
-  --ink-soft: #979186;
-  --hairline: rgba(242, 237, 228, 0.12);
-  --hairline-strong: rgba(242, 237, 228, 0.22);
-  --accent: #d4a14c;
-  --accent-dark: #e2b86d;
-  --accent-soft: rgba(200, 146, 58, 0.16);
-  --gold: #d4a14c;
-  --gold-soft: rgba(200, 146, 58, 0.18);
-  --ochre: #d4a14c;
-  --ochre-soft: rgba(200, 146, 58, 0.18);
-  color-scheme: dark;
-}
 
 /* Warm Ivory ambient backdrop (zero green) */
 .ambient-wash-sage {
-  background: radial-gradient(circle, rgba(200, 146, 58, 0.13), transparent 68%);
+  background: radial-gradient(circle, rgba(196, 144, 52, 0.13), transparent 68%);
 }
 
 .ambient-wash-oat {
@@ -6524,7 +6206,7 @@ button {
 }
 
 .ambient-glyph {
-  color: rgba(200, 146, 58, 0.08);
+  color: rgba(196, 144, 52, 0.08);
 }
 
 /* Rotating Golden Native-Script Halo around Hero Emblem */
@@ -6595,7 +6277,7 @@ button {
 }
 
 .library-stage .eyebrow-dot {
-  background: #c8923a;
+  background: #c49034;
 }
 
 .hero-primary-btn {
@@ -6618,7 +6300,7 @@ button {
 }
 
 .demo-launch-btn svg {
-  color: #c8923a;
+  color: #c49034;
 }
 
 .demo-launch-btn:hover:not(:disabled) {
@@ -6646,7 +6328,7 @@ button {
 }
 
 .lang-active-dot {
-  background: #c8923a;
+  background: #c49034;
 }
 
 /* Daily Reading Habit Card: Warm White Card + Warm Gold Ring Arc + Ink Black Pills */
@@ -6664,7 +6346,7 @@ button {
 
 .goal-ring-fill,
 .goal-ring-fill.is-complete {
-  stroke: #c8923a;
+  stroke: #c49034;
 }
 
 .goal-pill {
@@ -6691,7 +6373,7 @@ button {
 }
 
 .weekday-dot.is-today {
-  border-color: #c8923a;
+  border-color: #c49034;
   color: #111111;
 }
 
@@ -6701,7 +6383,7 @@ button {
   color: #ffffff;
 }
 
-/* Book Shelf Hardcover Cards: Sleek Ink Black #141413 + Crisp Warm Gold #C8923A Left Spine */
+/* Book Shelf Hardcover Cards: Sleek Ink Black #141413 + Crisp Warm Gold #c49034 Left Spine */
 .cover-card,
 .cover-card.is-sage,
 .cover-card.is-slate {
@@ -6713,12 +6395,12 @@ button {
 
 .cover-card:hover:not(:disabled) {
   transform: translateY(-4px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  box-shadow: 0 28px 46px -20px rgba(17, 17, 17, 0.62), 0 4px 12px rgba(200, 146, 58, 0.14);
+  box-shadow: 0 28px 46px -20px rgba(17, 17, 17, 0.62), 0 4px 12px rgba(196, 144, 52, 0.14);
 }
 
 .cover-spine {
   width: 7px;
-  background: linear-gradient(180deg, #deb05e 0%, #c8923a 55%, #a87626 100%);
+  background: linear-gradient(180deg, #e2be74 0%, #c49034 55%, #96681b 100%);
   border-right: 1px solid rgba(0, 0, 0, 0.35);
 }
 
@@ -6735,7 +6417,7 @@ button {
 }
 
 .cover-open-row {
-  color: #c8923a;
+  color: #c49034;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -6752,12 +6434,12 @@ button {
 }
 
 .shelf-upload-card .drop:hover {
-  border-color: #c8923a;
+  border-color: #c49034;
 }
 
 /* Reader Topbar & Hairline Progress */
 .reader-hairline-fill {
-  background: linear-gradient(90deg, #111111, #c8923a);
+  background: linear-gradient(90deg, #111111, #c49034);
 }
 
 .companion-trigger {
@@ -6767,7 +6449,7 @@ button {
 }
 
 .companion-trigger svg {
-  color: #c8923a;
+  color: #c49034;
 }
 
 .companion-trigger:hover,
@@ -6777,15 +6459,7 @@ button {
   color: #ffffff;
 }
 
-.studio[data-paper="night"] .companion-trigger {
-  background: #d4a14c;
-  border-color: #d4a14c;
-  color: #141413;
-}
 
-.studio[data-paper="night"] .companion-trigger svg {
-  color: #141413;
-}
 
 .reader-lang-chip.is-active {
   background: #111111;
@@ -6793,11 +6467,6 @@ button {
   color: #ffffff;
 }
 
-.studio[data-paper="night"] .reader-lang-chip.is-active {
-  background: #d4a14c;
-  border-color: #d4a14c;
-  color: #141413;
-}
 
 /* 1-Click "Original | Read in [Language]" Segmented Toggle */
 .page-view-toggle-wrap {
@@ -6844,14 +6513,10 @@ button {
   box-shadow: 0 4px 12px -6px rgba(17, 17, 17, 0.55);
 }
 
-.studio[data-paper="night"] .page-view-btn.is-active {
-  background: #d4a14c;
-  color: #141413;
-}
 
 .page-view-status {
   font-size: 0.78rem;
-  color: #c8923a;
+  color: #c49034;
   font-weight: 500;
 }
 
@@ -6859,10 +6524,10 @@ button {
   color: var(--err);
 }
 
-/* Active Read-Along Sentence Highlight: Soft Warm Gold + 2px #C8923A Left Accent Border */
+/* Active Read-Along Sentence Highlight: Soft Warm Gold + 2px #c49034 Left Accent Border */
 .reader-sentence.is-active {
-  background: rgba(200, 146, 58, 0.16);
-  border-left: 2px solid #c8923a;
+  background: rgba(196, 144, 52, 0.16);
+  border-left: 2px solid #c49034;
   padding: 2px 6px 2px 8px;
   margin: -2px 0;
   border-radius: 0 6px 6px 0;
@@ -6872,16 +6537,13 @@ button {
 }
 
 .reader-para:hover {
-  background: rgba(200, 146, 58, 0.06);
+  background: rgba(196, 144, 52, 0.06);
 }
 
 .reader-para.is-selected {
-  background: #f6ecdc;
+  background: #f7efe0;
 }
 
-.studio[data-paper="night"] .reader-para.is-selected {
-  background: rgba(200, 146, 58, 0.14);
-}
 
 .popover-action.is-primary {
   background: #111111;
@@ -6893,7 +6555,7 @@ button {
 }
 
 .inline-note {
-  border-left: 3px solid #c8923a;
+  border-left: 3px solid #c49034;
   background: #ffffff;
   border-top: 1px solid #e6dfd3;
   border-right: 1px solid #e6dfd3;
@@ -6901,14 +6563,14 @@ button {
 }
 
 .inline-note-head {
-  color: #9e6f24;
+  color: #96681b;
 }
 
 /* Chapter Stamp & TOC active states */
 .chapter-ink-stamp {
-  border: 1px solid #c8923a;
-  background: #f6ecdc;
-  color: #8f621c;
+  border: 1px solid #c49034;
+  background: #f7efe0;
+  color: #8a5e16;
 }
 
 .stamp-toggle-btn {
@@ -6927,20 +6589,20 @@ button {
 }
 
 .stamp-toggle-btn.is-stamped svg {
-  color: #c8923a;
+  color: #c49034;
 }
 
 .toc-stamp {
   background: #111111;
-  color: #c8923a;
+  color: #c49034;
 }
 
 .toc-item.is-active {
-  background: #f6ecdc;
+  background: #f7efe0;
 }
 
 .toc-count {
-  color: #9e6f24;
+  color: #96681b;
 }
 
 /* Sufficient Bottom Padding so Floating Ink Black Audio Deck NEVER clips text */
@@ -6957,18 +6619,9 @@ button {
 }
 
 /* Floating Audio Deck: Sleek Ink Black #141413 + Crisp White Controls + Warm Gold Progress & Waveform */
-.audio-deck,
-.studio[data-paper="day"] .audio-deck,
-.studio[data-paper="mist"] .audio-deck,
-.studio[data-paper="night"] .audio-deck {
-  background: #141413;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  box-shadow: 0 22px 48px -14px rgba(17, 17, 17, 0.56);
-}
 
 .audio-deck.is-playing {
-  border-color: rgba(200, 146, 58, 0.55);
+  border-color: rgba(196, 144, 52, 0.55);
 }
 
 .audio-deck .deck-play-btn {
@@ -6977,22 +6630,22 @@ button {
 }
 
 .audio-deck .deck-play-btn:hover:not(:disabled) {
-  background: #f6ecdc;
+  background: #f7efe0;
   color: #111111;
 }
 
 .audio-deck .deck-play-btn.is-playing {
-  background: #c8923a;
+  background: #c49034;
   color: #111111;
   animation: goldDeckPulse 2.1s ease-in-out infinite;
 }
 
 @keyframes goldDeckPulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(200, 146, 58, 0.45);
+    box-shadow: 0 0 0 0 rgba(196, 144, 52, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 10px rgba(200, 146, 58, 0);
+    box-shadow: 0 0 0 10px rgba(196, 144, 52, 0);
   }
 }
 
@@ -7006,7 +6659,7 @@ button {
 }
 
 .audio-deck .deck-range {
-  accent-color: #c8923a;
+  accent-color: #c49034;
 }
 
 .audio-deck .deck-wave-bar {
@@ -7015,7 +6668,7 @@ button {
 
 .audio-deck .deck-wave.is-playing .deck-wave-bar {
   opacity: 0.96;
-  background: linear-gradient(180deg, #e5ba6c, #c8923a);
+  background: linear-gradient(180deg, #e2be74, #c49034);
 }
 
 .audio-deck .deck-speed-btn {
@@ -7025,26 +6678,12 @@ button {
 }
 
 .audio-deck .deck-speed-btn:hover {
-  border-color: #c8923a;
-  color: #e5ba6c;
+  border-color: #c49034;
+  color: #e2be74;
 }
 
 /* Keep Recap .player.audio-deck crisp warm-ivory card in Day/Mist and dark in Night */
-.player.audio-deck,
-.studio[data-paper="day"] .player.audio-deck,
-.studio[data-paper="mist"] .player.audio-deck {
-  background: #f5f0e7;
-  border: 1px solid #e6dfd3;
-  color: #161614;
-  box-shadow: none;
-}
 
-.studio[data-paper="night"] .player.audio-deck {
-  background: #232320;
-  border: 1px solid rgba(242, 237, 228, 0.14);
-  color: #f2ede4;
-  box-shadow: none;
-}
 
 .player.audio-deck .deck-play-btn {
   background: #111111;
@@ -7052,7 +6691,7 @@ button {
 }
 
 .player.audio-deck .deck-head-icon {
-  color: #c8923a;
+  color: #c49034;
 }
 
 .player.audio-deck .deck-label {
@@ -7060,7 +6699,7 @@ button {
 }
 
 .player.audio-deck .deck-scrubber {
-  accent-color: #c8923a;
+  accent-color: #c49034;
 }
 
 .player.audio-deck .deck-rate-btn {
@@ -7079,30 +6718,22 @@ button {
   color: #ffffff;
 }
 
-.studio[data-paper="night"] .drawer-tab.is-active {
-  background: #d4a14c;
-  color: #141413;
-}
 
-.studio[data-paper="night"] .companion-drawer .ask-mode-tab.is-active {
-  background: #d4a14c;
-  color: #141413;
-}
 
 .demo-bar {
   background: #141413;
-  border: 1px solid rgba(200, 146, 58, 0.32);
+  border: 1px solid rgba(196, 144, 52, 0.32);
 }
 
 .demo-bar-badge {
-  background: rgba(200, 146, 58, 0.2);
-  color: #e5ba6c;
+  background: rgba(196, 144, 52, 0.2);
+  color: #e2be74;
 }
 
 .demo-bar-btn.is-primary {
-  background: #c8923a;
+  background: #c49034;
   color: #111111;
-  border-color: #c8923a;
+  border-color: #c49034;
   font-weight: 600;
 }
 
@@ -7143,11 +6774,6 @@ button {
   color: #ffffff;
 }
 
-.studio[data-paper="night"] .page-view-toggle .page-view-btn.is-active,
-.studio[data-paper="night"] .page-view-toggle .page-view-btn.is-active span {
-  background: #d4a14c;
-  color: #141413;
-}
 
 .demo-bar {
   z-index: 105;
@@ -7161,12 +6787,12 @@ button {
 .recall-list.is-ok svg,
 .recall-section-title.is-ok,
 .recall-section-title.is-ok svg {
-  color: #9e6f24 !important;
+  color: #96681b !important;
 }
 
 .recall-list.is-ok li::marker,
 .recall-remembered li::marker {
-  color: #c8923a !important;
+  color: #c49034 !important;
 }
 
 /* === LANDING PAGE FINAL POLISH (WIDER GLITTERING HALO, COMPACT SHELF & UPLOAD) === */
@@ -7293,4 +6919,328 @@ button {
   .golden-halo-glyph {
     animation: none !important;
   }
+}
+
+/* === LIVE QA 8-POINT FRONTEND POLISH === */
+
+/* 1. Active Language Pill: NEVER black-on-black on hover, focus, active, or language switch */
+.language-rail .lang-pill.is-active,
+.language-rail .lang-pill.is-active:hover,
+.language-rail .lang-pill.is-active:focus,
+.language-rail .lang-pill.is-active:focus-visible,
+.language-rail .lang-pill.is-active:active,
+.language-rail .lang-pill.is-active .lang-native {
+  background: #111111 !important;
+  border-color: #111111 !important;
+  color: #ffffff !important;
+}
+
+
+.reader-lang-row .reader-lang-chip.is-active,
+.reader-lang-row .reader-lang-chip.is-active:hover,
+.reader-lang-row .reader-lang-chip.is-active:focus,
+.reader-lang-row .reader-lang-chip.is-active span {
+  background: #111111 !important;
+  border-color: #111111 !important;
+  color: #ffffff !important;
+}
+
+
+/* 2. Full 10-script Indic fallback stack (including Noto Sans Oriya) on ALL serif/display headings */
+:root {
+  --font-heading-stack: var(--font-display), var(--font-devanagari), var(--font-bengali), var(--font-tamil), var(--font-telugu), var(--font-gujarati), var(--font-kannada), var(--font-malayalam), var(--font-gurmukhi), var(--font-oriya), "Noto Sans Oriya", "Noto Sans Devanagari", serif;
+}
+
+h1,
+h2,
+h3,
+.hero-display,
+.resolution-title,
+.shelf-title,
+.topbar-book-title,
+.spread-title,
+.reader-subhead,
+.cover-title,
+.ambient-glyph {
+  font-family: var(--font-heading-stack);
+}
+
+/* 4. Compact Ink Black Audio Deck + subtle bottom paper gradient fade + ample clearance */
+.audio-deck-wrap {
+  bottom: 14px;
+}
+
+.audio-deck-wrap::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 118px;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(to top, var(--bg) 44%, rgba(250, 247, 242, 0) 100%);
+}
+
+
+.audio-deck {
+  padding: 8px 14px;
+  gap: 12px;
+  border-radius: 18px;
+}
+
+.audio-deck .deck-play-btn {
+  width: 38px;
+  height: 38px;
+}
+
+.audio-deck .deck-main {
+  gap: 3px;
+}
+
+.reader-shell {
+  padding-bottom: 204px;
+}
+
+.reader-shell.has-demo-bar {
+  padding-bottom: 276px;
+}
+
+.reader-para {
+  scroll-margin-bottom: 164px;
+}
+
+/* 6. Prominent, cleanly positioned Missed Questions Review popover + empty state */
+.review-drawer-inline {
+  position: fixed;
+  top: 66px;
+  right: 20px;
+  z-index: 70;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 92px);
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  animation: popoverSpring 0.22s var(--ease);
+}
+
+.review-drawer-inline .review-drawer {
+  background: #ffffff;
+  border: 1px solid #e6dfd3;
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 22px 48px -18px rgba(17, 17, 17, 0.24);
+}
+
+.section-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-empty-banner {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #faf7f2;
+  border: 1px solid #e6dfd3;
+  border-left: 3px solid #c49034;
+}
+
+.review-empty-banner .review-empty {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: #3e3b36;
+}
+
+/* 7. Clean horizontal spacing (gap: 10px) between loading spinner and status text */
+.status,
+.status-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.status svg,
+.status-working svg {
+  flex-shrink: 0;
+}
+
+
+/* === FINAL UI & QA FIXES (GLASSMORPHIC TOGGLE, 10-SCRIPT HEADINGS, DARK MODE CONTRAST, SOLID TOC) === */
+
+/* 1. Glassmorphic Light / Dark Toggle Pill (Light #FAF7F2, Dark #111111) */
+
+
+
+
+
+
+
+
+
+
+
+
+/* 2. Active-language priority Indic heading font stacks for ALL 10 languages (zero tofu boxes) */
+.studio[data-lang="hi"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-devanagari), "Noto Sans Devanagari", serif;
+}
+.studio[data-lang="bn"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-bengali), "Noto Sans Bengali", serif;
+}
+.studio[data-lang="ta"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-tamil), "Noto Sans Tamil", serif;
+}
+.studio[data-lang="te"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-telugu), "Noto Sans Telugu", serif;
+}
+.studio[data-lang="gu"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-gujarati), "Noto Sans Gujarati", serif;
+}
+.studio[data-lang="kn"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-kannada), "Noto Sans Kannada", serif;
+}
+.studio[data-lang="ml"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-malayalam), "Noto Sans Malayalam", serif;
+}
+.studio[data-lang="mr"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-devanagari), "Noto Sans Devanagari", serif;
+}
+.studio[data-lang="pa"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-gurmukhi), "Noto Sans Gurmukhi", serif;
+}
+.studio[data-lang="od"] :is(h1, h2, h3, .hero-display, .resolution-title, .shelf-title, .topbar-book-title, .spread-title, .reader-subhead, .cover-title) {
+  font-family: var(--font-display), var(--font-oriya), "Noto Sans Oriya", serif;
+}
+
+/* 3. Dark Mode High-Contrast Fixes: Quiz "आगे ->" button & Active TOC Item */
+
+
+
+
+
+/* 5. Disabled "पूछें" & Primary Submit Button Contrast in Light Mode */
+.studio .button:disabled,
+.studio .companion-drawer .button:disabled,
+.studio .ask-panel .button:disabled,
+.studio .ask-submit-btn:disabled,
+.studio .recall-card .button:disabled,
+.studio .quiz-card .button:disabled {
+  background: #e8e2d7 !important;
+  border-color: #d8cfc0 !important;
+  color: #6e6a63 !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+
+/* 6. TOC Dropdown: Anchored directly underneath trigger + 100% Solid Opaque Background + Dark Mode Active Item */
+.toc-control {
+  position: relative;
+}
+
+.toc-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  transform: none;
+  z-index: 80;
+  width: min(320px, calc(100vw - 24px));
+  background: #ffffff !important;
+  border: 1px solid #e6dfd3;
+  box-shadow: 0 20px 48px -16px rgba(17, 17, 17, 0.24);
+  opacity: 1;
+  backdrop-filter: none;
+}
+
+
+
+
+
+
+
+
+@media (max-width: 680px) {
+  .toc-popover {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* Fix QuizCard (.quiz) primary/next button contrast in Dark Mode */
+
+
+
+
+/* === SINGLE EDITORIAL THEME: WARM IVORY PAPER + INK BLACK + RICH EDITORIAL GOLD === */
+:root {
+  color-scheme: light;
+  --gold: #c49034;
+  --gold-deep: #96681b;
+  --gold-bright: #e2be74;
+  --gold-soft: #f7efe0;
+  --ochre: #c49034;
+  --ochre-soft: #f7efe0;
+  --accent-soft: #f7efe0;
+}
+
+.button:disabled,
+.companion-drawer .button:disabled,
+.ask-panel .button:disabled,
+.ask-submit-btn:disabled,
+.recall-card .button:disabled,
+.quiz .button:disabled {
+  background: #e8e2d7 !important;
+  border-color: #d8cfc0 !important;
+  color: #6e6a63 !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+
+.cover-spine {
+  width: 7px;
+  background: linear-gradient(180deg, #e2be74 0%, #c49034 52%, #8e6118 100%);
+}
+
+.reader-hairline-fill {
+  background: linear-gradient(90deg, #111111 0%, #c49034 65%, #e2be74 100%);
+}
+
+.reader-sentence.is-active {
+  background: rgba(196, 144, 52, 0.14);
+  border-left: 2px solid #c49034;
+}
+
+.toc-popover {
+  background: #ffffff !important;
+  border: 1px solid #e6dfd3;
+  box-shadow: 0 20px 48px -16px rgba(17, 17, 17, 0.22);
+}
+
+.toc-item.is-active {
+  background: #f7efe0 !important;
+  border: 1px solid rgba(196, 144, 52, 0.28);
+}
+
+.toc-item.is-active .toc-item-title {
+  color: #111111 !important;
+  font-weight: 600;
+}
+
+.toc-item.is-active .toc-item-num {
+  color: #96681b !important;
+}
+
+/* Restore sleek Ink Black #141413 floating bottom Audio Deck */
+.audio-deck:not(.player) {
+  background: #141413 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  box-shadow: 0 22px 48px -14px rgba(17, 17, 17, 0.56);
+}
+
+.audio-deck:not(.player).is-playing {
+  border-color: rgba(196, 144, 52, 0.55) !important;
 }

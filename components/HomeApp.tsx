@@ -151,32 +151,88 @@ function detectPageSourceLanguage(text: string): "en" | OutputLanguageId {
   return languageFromQuestionText(sample);
 }
 
-const PAPER_TONE_KEY = "pustak_saathi_paper_tone_v1";
-type PaperTone = "day" | "mist" | "night";
+const OUTPUT_LANG_KEY = "pustak_saathi_lang_v1";
 
-function readPaperTone(): PaperTone {
+function readStoredOutputLanguage(): OutputLanguageId | null {
   if (typeof window === "undefined") {
-    return "day";
+    return null;
   }
   try {
-    const raw = window.localStorage.getItem(PAPER_TONE_KEY);
-    if (raw === "mist" || raw === "night" || raw === "day") {
-      return raw;
+    const raw = window.localStorage.getItem(OUTPUT_LANG_KEY);
+    if (raw) {
+      return parseOutputLanguage(raw);
     }
   } catch {
-    // Ignore storage errors in private browsing mode.
+    // Ignore storage errors in private mode.
   }
-  return "day";
+  return null;
 }
 
-function writePaperTone(tone: PaperTone) {
+function writeStoredOutputLanguage(lang: OutputLanguageId) {
   if (typeof window === "undefined") {
     return;
   }
   try {
-    window.localStorage.setItem(PAPER_TONE_KEY, tone);
+    window.localStorage.setItem(OUTPUT_LANG_KEY, lang);
   } catch {
-    // Ignore storage errors in private browsing mode.
+    // Ignore storage errors in private mode.
+  }
+}
+
+function syncReaderUrl(params: {
+  book?: string | null;
+  ch?: number;
+  p?: number;
+  lang?: OutputLanguageId;
+}) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (params.book) {
+      url.searchParams.set("book", params.book);
+      url.searchParams.set("ch", String(Math.max(0, params.ch ?? 0)));
+      url.searchParams.set("p", String(Math.max(0, params.p ?? 0)));
+    } else {
+      url.searchParams.delete("book");
+      url.searchParams.delete("ch");
+      url.searchParams.delete("p");
+    }
+    if (params.lang) {
+      url.searchParams.set("lang", params.lang);
+    }
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  } catch {
+    // Ignore history API errors in restricted contexts.
+  }
+}
+
+const AUDIO_RATE_KEY = "pustak_saathi_audio_rate_v1";
+
+function readStoredAudioRate(): number {
+  if (typeof window === "undefined") {
+    return 1;
+  }
+  try {
+    const raw = Number(window.localStorage.getItem(AUDIO_RATE_KEY));
+    if (raw === 0.85 || raw === 1 || raw === 1.25 || raw === 1.5) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+  return 1;
+}
+
+function writeStoredAudioRate(rate: number) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(AUDIO_RATE_KEY, String(rate));
+  } catch {
+    // Ignore storage errors.
   }
 }
 
@@ -199,33 +255,6 @@ type Status = {
   kind: "idle" | "working" | "ok" | "error";
   message: string;
 };
-
-type NarrationParagraph = Array<{ text: string; globalIdx: number }>;
-
-function splitNarrationParagraphs(text: string): {
-  paragraphs: NarrationParagraph[];
-  total: number;
-} {
-  const rawParas = text
-    .split(/\n{2,}/)
-    .map((para) => para.trim())
-    .filter(Boolean);
-  const paragraphs: NarrationParagraph[] = [];
-  let globalIdx = 0;
-  for (const para of rawParas) {
-    const pieces = para
-      .split(/(?<=[।.!?])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const items: NarrationParagraph = [];
-    for (const piece of pieces.length > 0 ? pieces : [para]) {
-      items.push({ text: piece, globalIdx });
-      globalIdx += 1;
-    }
-    paragraphs.push(items);
-  }
-  return { paragraphs, total: globalIdx };
-}
 
 async function readError(
   response: Response,
@@ -309,7 +338,7 @@ export function HomeApp() {
     recentBookKeys: [],
   });
   const [soundMuted, setSoundMuted] = useState(false);
-  const [paperTone, setPaperTone] = useState<PaperTone>("day");
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [resolution, setResolution] = useState<ResolutionState>({
     goalMinutes: 10,
     dailyMinutes: {},
@@ -332,7 +361,7 @@ export function HomeApp() {
   const [translatingPage, setTranslatingPage] = useState(false);
   const [translatePageError, setTranslatePageError] = useState("");
   const pageTransAbortRef = useRef<AbortController | null>(null);
-  const [playbackState, setPlaybackState] = useState({
+  const [, setPlaybackState] = useState({
     playing: false,
     part: 0,
     parts: 1,
@@ -342,7 +371,7 @@ export function HomeApp() {
   const [demoActive, setDemoActive] = useState(false);
   const [demoStep, setDemoStep] = useState<0 | 1 | 2 | 3>(0);
   const [demoPaused, setDemoPaused] = useState(false);
-  const [demoNarrationIdx, setDemoNarrationIdx] = useState(0);
+  const [, setDemoNarrationIdx] = useState(0);
   const requestGen = useRef(0);
   const outputLanguageRef = useRef(outputLanguageId);
 
@@ -362,6 +391,7 @@ export function HomeApp() {
   const uploadedFileRef = useRef<File | null>(null);
   const fileHashRef = useRef<string | undefined>(fileHash);
   const activeSampleIdRef = useRef<string | undefined>(undefined);
+  const urlRestoredRef = useRef(false);
   const busy = status.kind === "working" || translateStatus.kind === "working";
   const copy = uiCopy(outputLanguageId);
   const flow = flowCopy(outputLanguageId);
@@ -414,21 +444,6 @@ export function HomeApp() {
     () => (demoActive ? getDemoFixture(outputLanguageId) : null),
     [demoActive, outputLanguageId],
   );
-  const narration = useMemo(() => splitNarrationParagraphs(summary), [summary]);
-  const activeSentenceIdx = useMemo(() => {
-    if (narration.total <= 0) {
-      return -1;
-    }
-    if (demoActive && demoStep === 0) {
-      return demoNarrationIdx % narration.total;
-    }
-    if (playbackState.playing && playbackState.duration > 0) {
-      const partRatio = Math.max(0, Math.min(1, playbackState.currentTime / playbackState.duration));
-      const overall = (playbackState.part + partRatio) / Math.max(1, playbackState.parts);
-      return Math.min(narration.total - 1, Math.max(0, Math.floor(overall * narration.total)));
-    }
-    return -1;
-  }, [demoActive, demoStep, demoNarrationIdx, narration.total, playbackState]);
 
   function clearQuiz() {
     setQuestions(null);
@@ -551,10 +566,9 @@ export function HomeApp() {
     }
   }, [triggerLoopIfComplete]);
 
-  function selectPaperTone(next: PaperTone) {
-    playPageTurnSound();
-    setPaperTone(next);
-    writePaperTone(next);
+  function handlePlaybackRateChange(nextRate: number) {
+    setPlaybackRate(nextRate);
+    writeStoredAudioRate(nextRate);
   }
 
   function toggleSoundMute() {
@@ -595,6 +609,7 @@ export function HomeApp() {
     setBookFocus("summary");
     setReadProgress(35);
     setStatus({ kind: "idle", message: "" });
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }
 
   function exitDemo() {
@@ -631,6 +646,8 @@ export function HomeApp() {
   }
 
   function backToLibrary() {
+    activeSampleIdRef.current = undefined;
+    syncReaderUrl({ book: null, lang: outputLanguageRef.current });
     playPageTurnSound();
     setDemoActive(false);
     setDeckPlaying(false);
@@ -690,7 +707,10 @@ export function HomeApp() {
         );
       }
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (activeSampleIdRef.current) {
+      syncReaderUrl({ book: activeSampleIdRef.current, ch: clampedCh, p: clampedPg, lang: outputLanguageRef.current });
+    }
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }
 
   function handlePrevPage() {
@@ -814,7 +834,7 @@ export function HomeApp() {
 
   useEffect(() => {
     outputLanguageRef.current = outputLanguageId;
-    document.documentElement.lang = htmlLangFor(outputLanguageId);
+    document.documentElement.setAttribute("lang", htmlLangFor(outputLanguageId));
   }, [outputLanguageId]);
 
   useEffect(() => {
@@ -895,10 +915,19 @@ export function HomeApp() {
           setUserId(getAnonymousUserId());
           setStreak(readReadingStreak());
           setSoundMuted(isSoundMuted());
-          setPaperTone(readPaperTone());
+          setPlaybackRate(readStoredAudioRate());
           setResolution(readResolutionState());
           setTodayStamp(resolutionDateStamp());
           setPageTranslations(readStoredPageTranslations());
+          const urlParams = new URLSearchParams(window.location.search);
+          const urlLang = urlParams.get("lang");
+          const storedLang = readStoredOutputLanguage();
+          const hydratedLang = urlLang ? parseOutputLanguage(urlLang) : storedLang;
+          if (hydratedLang && hydratedLang !== outputLanguageRef.current) {
+            outputLanguageRef.current = hydratedLang;
+            setOutputLanguageId(hydratedLang);
+          }
+
         }
       })
       .catch(() => {
@@ -907,7 +936,6 @@ export function HomeApp() {
           setUserId(getAnonymousUserId());
           setStreak(readReadingStreak());
           setSoundMuted(isSoundMuted());
-          setPaperTone(readPaperTone());
           setResolution(readResolutionState());
           setTodayStamp(resolutionDateStamp());
         }
@@ -1582,6 +1610,8 @@ export function HomeApp() {
     const gen = beginRequest();
     outputLanguageRef.current = next;
     setOutputLanguageId(next);
+    writeStoredOutputLanguage(next);
+    syncReaderUrl({ book: activeSampleIdRef.current ?? null, ch: currentChapterIdx, p: currentPageIdx, lang: next });
     setLangPulse(true);
     if (langPulseTimerRef.current !== null) {
       window.clearTimeout(langPulseTimerRef.current);
@@ -1721,7 +1751,7 @@ export function HomeApp() {
     });
   }
 
-  async function onSample(sample: SampleBook, overrideLang?: OutputLanguageId) {
+  async function onSample(sample: SampleBook, overrideLang?: OutputLanguageId, overridePos?: { ch?: number; p?: number }) {
     activeSampleIdRef.current = sample.id;
     setDemoActive(false);
     resetBookState();
@@ -1761,8 +1791,10 @@ export function HomeApp() {
       setBookText(text);
       setTextLength(text.length);
       const savedPos = getBookPosition(readResolutionState(), hash);
-      const initialCh = savedPos?.chapterIdx ?? 0;
-      const initialPg = savedPos?.pageIdx ?? 0;
+      const initialCh = typeof overridePos?.ch === "number" && overridePos.ch >= 0 ? overridePos.ch : (savedPos?.chapterIdx ?? 0);
+      const initialPg = typeof overridePos?.p === "number" && overridePos.p >= 0 ? overridePos.p : (savedPos?.pageIdx ?? 0);
+      syncReaderUrl({ book: sample.id, ch: initialCh, p: initialPg, lang: targetLang });
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
       setCurrentChapterIdx(initialCh);
       setCurrentPageIdx(initialPg);
       setPickerExpanded(false);
@@ -1803,6 +1835,34 @@ export function HomeApp() {
       setStatus({ kind: "error", message });
     }
   }
+
+  useEffect(() => {
+    if (urlRestoredRef.current || samples.length === 0) {
+      return;
+    }
+    urlRestoredRef.current = true;
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlBook = urlParams.get("book");
+    if (!urlBook) {
+      return;
+    }
+    const match = samples.find((item) => item.id === urlBook);
+    if (!match) {
+      return;
+    }
+    const urlLang = urlParams.get("lang");
+    const targetLang = urlLang ? parseOutputLanguage(urlLang) : outputLanguageRef.current;
+    const chParam = Number(urlParams.get("ch"));
+    const pParam = Number(urlParams.get("p"));
+    const timer = window.setTimeout(() => {
+      void onSample(match, targetLang, {
+        ch: Number.isInteger(chParam) && chParam >= 0 ? chParam : undefined,
+        p: Number.isInteger(pParam) && pParam >= 0 ? pParam : undefined,
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [samples]);
 
   async function finishSummary(
     finalSummary: string,
@@ -1979,7 +2039,6 @@ export function HomeApp() {
       <div
         className={bookOpen ? "studio is-reading" : "studio is-library"}
         data-lang={outputLanguageId}
-        data-paper={bookOpen ? paperTone : "day"}
       >
         <AmbientBackdrop subtle={bookOpen} />
 
@@ -2047,28 +2106,6 @@ export function HomeApp() {
                     >
                       A+
                     </button>
-                  </div>
-
-                  <div className="paper-tone-group is-bar" role="group" aria-label={rCopy.paperDay}>
-                    {(["day", "mist", "night"] as const).map((tone) => {
-                      const label =
-                        tone === "day" ? rCopy.paperDay : tone === "mist" ? rCopy.paperMist : rCopy.paperNight;
-                      return (
-                        <button
-                          key={tone}
-                          type="button"
-                          className={
-                            paperTone === tone
-                              ? `paper-tone-dot is-${tone} is-active`
-                              : `paper-tone-dot is-${tone}`
-                          }
-                          aria-pressed={paperTone === tone}
-                          aria-label={label}
-                          title={label}
-                          onClick={() => selectPaperTone(tone)}
-                        />
-                      );
-                    })}
                   </div>
 
                   <button
@@ -2141,13 +2178,14 @@ export function HomeApp() {
           ) : null}
         </header>
 
-        {showReview && userId && !bookOpen ? (
+        {showReview && !bookOpen ? (
           <div className="review-drawer-inline">
             <ReviewMissed
-              userId={userId}
+              userId={userId || "local"}
               refreshKey={reviewTick}
               language={outputLanguageId}
               onProgressWarning={onProgressWarning}
+              onClose={() => setShowReview(false)}
             />
           </div>
         ) : null}
@@ -2398,6 +2436,8 @@ export function HomeApp() {
               pageLabel={pageDisplayLabel}
               language={outputLanguageId}
               demoMode={demoActive}
+              playbackRate={playbackRate}
+              onChangePlaybackRate={handlePlaybackRateChange}
               onPlayingChange={handleDeckPlaying}
               onPlaybackProgress={handleDeckProgress}
               />
@@ -2589,6 +2629,8 @@ export function HomeApp() {
                           hash={audio.hash}
                           parts={audio.parts}
                           language={outputLanguageId}
+                          playbackRate={playbackRate}
+                          onChangePlaybackRate={handlePlaybackRateChange}
                           onPlayingChange={handlePlayingChange}
                           onPlaybackProgress={handlePlaybackProgress}
                         />

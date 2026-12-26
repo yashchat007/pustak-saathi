@@ -11,6 +11,8 @@ type AudioPlayerProps = {
   parts: number;
   language?: string;
   languageLabel?: string;
+  playbackRate?: number;
+  onChangePlaybackRate?: (rate: number) => void;
   onPlayingChange?: (playing: boolean) => void;
   onPlaybackProgress?: (state: {
     playing: boolean;
@@ -38,6 +40,8 @@ export function AudioPlayer({
   parts,
   language = "hi",
   languageLabel,
+  playbackRate,
+  onChangePlaybackRate,
   onPlayingChange,
   onPlaybackProgress,
 }: AudioPlayerProps) {
@@ -53,7 +57,7 @@ export function AudioPlayer({
   const onPlaybackProgressRef = useRef(onPlaybackProgress);
   const src = `/api/audio?hash=${encodeURIComponent(hash)}&part=${part}`;
   const label = languageLabel ?? audioPartLabel(language, part + 1, parts);
-  const rate = PLAYBACK_RATES[rateIndex] ?? 1;
+  const rate = playbackRate ?? PLAYBACK_RATES[rateIndex] ?? 1;
   const progress = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
   useEffect(() => {
@@ -149,7 +153,10 @@ export function AudioPlayer({
   }
 
   function cycleRate() {
-    setRateIndex((current) => (current + 1) % PLAYBACK_RATES.length);
+    const currentIdx = PLAYBACK_RATES.indexOf(rate as (typeof PLAYBACK_RATES)[number]);
+    const nextIdx = ((currentIdx >= 0 ? currentIdx : rateIndex) + 1) % PLAYBACK_RATES.length;
+    setRateIndex(nextIdx);
+    onChangePlaybackRate?.(PLAYBACK_RATES[nextIdx]);
   }
 
   function handleDeckSpotlight(event: React.PointerEvent<HTMLDivElement>) {
@@ -193,7 +200,8 @@ export function AudioPlayer({
         preload="metadata"
         src={src}
         aria-label={label}
-        onPlay={() => {
+        onPlay={(event) => {
+          event.currentTarget.playbackRate = rate;
           setPlaying(true);
           onPlayingChangeRef.current?.(true);
           onPlaybackProgressRef.current?.({
