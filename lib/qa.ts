@@ -128,6 +128,12 @@ export function rankChunksBm25(question: string, chunks: string[], topN = QA_TOP
 }
 
 async function loadOrStoreChunks(fileHash: string, text: string): Promise<string[]> {
+  const { storedExtractedTextMatches } = await import("./book-cache");
+  const canPersist = await storedExtractedTextMatches(fileHash, text);
+  if (!canPersist) {
+    return splitOverlappingChunks(text);
+  }
+
   const existing = await query<{ text: string }>(
     "SELECT text FROM book_chunks WHERE file_hash = $1 ORDER BY chunk_index ASC",
     [fileHash],

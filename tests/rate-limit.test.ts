@@ -10,6 +10,7 @@ import {
   resetRateLimitMemoryForTests,
 } from "../lib/rate-limit";
 import { signVisitorId, VISITOR_MINT_HOUR_LIMIT } from "../lib/visitor-cookie";
+import { testVisitorCookie } from "./http";
 
 function requestWith(headers: Record<string, string>): Request {
   return new Request("http://127.0.0.1/api/summarize", {
@@ -167,8 +168,10 @@ describe("signed visitor cookies", () => {
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
     });
-    for (let i = 0; i < 12; i += 1) {
-      assert.equal((await consumePaidRouteQuota(anonymous, "tts")).ok, true);
+    const anonymousBlocked = await consumePaidRouteQuota(anonymous, "tts");
+    assert.equal(anonymousBlocked.ok, false);
+    if (!anonymousBlocked.ok) {
+      assert.equal(anonymousBlocked.status, 401);
     }
 
     const random = requestWith({
@@ -179,7 +182,7 @@ describe("signed visitor cookies", () => {
     const blocked = await consumePaidRouteQuota(random, "tts");
     assert.equal(blocked.ok, false);
     if (!blocked.ok) {
-      assert.equal(blocked.status, 429);
+      assert.equal(blocked.status, 401);
     }
 
     const other = requestWith({
@@ -190,22 +193,17 @@ describe("signed visitor cookies", () => {
     assert.equal((await consumePaidRouteQuota(other, "tts")).ok, true);
   });
 
-  it("treats a forged signature as no cookie and shares the anonymous allowance", async () => {
+  it("treats a forged signature as no cookie and rejects the request", async () => {
     const forged = requestWith({
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
       cookie: "pustak_vid=11111111-1111-4111-8111-111111111111.not-a-signature",
     });
-    assert.equal((await consumePaidRouteQuota(forged, "tts")).ok, true);
-
-    const anonymous = requestWith({
-      "sec-fetch-site": "same-origin",
-      origin: "http://127.0.0.1",
-    });
-    for (let i = 0; i < 11; i += 1) {
-      assert.equal((await consumePaidRouteQuota(anonymous, "tts")).ok, true);
+    const blocked = await consumePaidRouteQuota(forged, "tts");
+    assert.equal(blocked.ok, false);
+    if (!blocked.ok) {
+      assert.equal(blocked.status, 401);
     }
-    assert.equal((await consumePaidRouteQuota(forged, "tts")).ok, false);
   });
 
   it("keeps the daily global cap after visitors rotate signed cookies", async () => {
@@ -257,11 +255,13 @@ describe("signed visitor cookies", () => {
 describe("consumePaidRouteQuota", () => {
   it("allows a normal same-origin request", async () => {
     resetRateLimitMemoryForTests();
+    process.env.SARVAM_API_KEY = "test-key";
     const result = await consumePaidRouteQuota(
       requestWith({
         "sec-fetch-site": "same-origin",
         origin: "http://127.0.0.1",
         "x-forwarded-for": "203.0.113.10",
+        cookie: testVisitorCookie(),
       }),
       "tts",
     );
@@ -286,10 +286,12 @@ describe("consumePaidRouteQuota", () => {
 
   it("blocks a caller after the hourly TTS limit", async () => {
     resetRateLimitMemoryForTests();
+    process.env.SARVAM_API_KEY = "test-key";
     const request = requestWith({
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
       "x-forwarded-for": "203.0.113.77",
+      cookie: testVisitorCookie(),
     });
 
     for (let i = 0; i < 12; i += 1) {

@@ -19,6 +19,7 @@ import {
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { cleanUserFacingText } from "../lib/script-clean";
 import { summaryAudioStorageHash } from "../lib/tts";
+import { testVisitorCookie } from "./http";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.SARVAM_API_KEY;
@@ -48,6 +49,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });

@@ -24,6 +24,9 @@ import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { summarizeBookText } from "../lib/summarize";
 import { uiCopy, verdictCopy } from "../lib/ui-copy";
 import { validateDocLanguage, validateGradeRequest } from "../lib/validate";
+import { rememberDocJobHash, resetDocJobsForTests } from "../lib/doc-route";
+import { sha256PrefixFromBytes } from "../lib/hash";
+import { TEST_VISITOR_ID, testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -33,6 +36,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.77",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });
@@ -202,47 +206,49 @@ describe("language-aware routes", () => {
   });
 
   it("stores Tamil scanned text with ta-IN instead of treating it as Hindi", async () => {
+    const bytes = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2]);
+    const hash = await sha256PrefixFromBytes(bytes);
+    const form = new FormData();
+    form.append("file", new File([bytes], "scan.pdf", { type: "application/pdf" }));
+    form.append("hash", hash);
+    form.append("extractedText", "[Page 1]\nதமிழ் உரை");
+    form.append("language", "ta-IN");
     const save = await bookCachePost(
       sameOrigin("http://127.0.0.1/api/book-cache", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          hash: "abcdef123456",
-          extractedText: "[Page 1]\nதமிழ் உரை",
-          language: "ta-IN",
-        }),
+        body: form,
       }),
     );
     assert.equal(save.status, 200);
-    const stored = await lookupBookCache("abcdef123456");
+    const stored = await lookupBookCache(hash);
     assert.equal(stored.extractedLanguage, "ta-IN");
     assert.equal(canReuseExtractedText(stored.extractedLanguage, "hi-IN"), false);
 
+    const overwriteForm = new FormData();
+    overwriteForm.append("file", new File([bytes], "scan.pdf", { type: "application/pdf" }));
+    overwriteForm.append("hash", hash);
+    overwriteForm.append("extractedText", "[Page 1]\nदूसरा पाठ");
+    overwriteForm.append("language", "hi-IN");
     const overwrite = await bookCachePost(
       sameOrigin("http://127.0.0.1/api/book-cache", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          hash: "abcdef123456",
-          extractedText: "[Page 1]\nदूसरा पाठ",
-          language: "hi-IN",
-        }),
+        body: overwriteForm,
       }),
     );
     assert.equal(overwrite.status, 200);
-    const unchanged = await lookupBookCache("abcdef123456");
+    const unchanged = await lookupBookCache(hash);
     assert.equal(unchanged.extractedText, "[Page 1]\nதமிழ் உரை");
     assert.equal(unchanged.extractedLanguage, "ta-IN");
 
+    const rejectedForm = new FormData();
+    rejectedForm.append("file", new File([bytes], "scan.pdf", { type: "application/pdf" }));
+    rejectedForm.append("hash", hash);
+    rejectedForm.append("extractedText", "[Page 1]\ntext");
+    rejectedForm.append("language", "fr-FR");
     const rejected = await bookCachePost(
       sameOrigin("http://127.0.0.1/api/book-cache", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          hash: "abcdef123456",
-          extractedText: "[Page 1]\ntext",
-          language: "fr-FR",
-        }),
+        body: rejectedForm,
       }),
     );
     assert.equal(rejected.status, 400);
@@ -265,6 +271,8 @@ describe("language-aware routes", () => {
       );
     }) as typeof fetch;
 
+    resetDocJobsForTests();
+    await rememberDocJobHash("job_tamil_99", "bbbbbb123456", "ta-IN", TEST_VISITOR_ID);
     const response = await docStatusGet(
       sameOrigin("http://127.0.0.1/api/doc/status?job_id=job_tamil_99&hash=bbbbbb123456&language=ta-IN"),
     );

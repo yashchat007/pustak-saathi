@@ -25,6 +25,7 @@ import { chunkSummaryKey, readCachedSummary } from "../lib/summarize";
 import { synthesizeMp3 } from "../lib/sarvam";
 import { parseQuizJson } from "../lib/quiz";
 import { filenameForAudio, validateAudioUpload } from "../lib/stt";
+import { testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -34,6 +35,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.77",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });
@@ -307,7 +309,7 @@ describe("audio range requests", () => {
   it("returns a byte range so the player can read duration before play", async () => {
     saveMemoryAudio("abcdef123456", [Buffer.from("abcdefghij")]);
     const response = await audioGet(
-      new Request("http://127.0.0.1/api/audio?hash=abcdef123456&part=0", {
+      sameOrigin("http://127.0.0.1/api/audio?hash=abcdef123456&part=0", {
         headers: { range: "bytes=0-3" },
       }),
     );
@@ -320,7 +322,7 @@ describe("audio range requests", () => {
   it("returns the last bytes for a suffix range", async () => {
     saveMemoryAudio("abcdef123456", [Buffer.from("abcdefghij")]);
     const response = await audioGet(
-      new Request("http://127.0.0.1/api/audio?hash=abcdef123456&part=0", {
+      sameOrigin("http://127.0.0.1/api/audio?hash=abcdef123456&part=0", {
         headers: { range: "bytes=-4" },
       }),
     );

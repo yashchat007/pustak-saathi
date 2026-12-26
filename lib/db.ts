@@ -93,6 +93,13 @@ const SCHEMA_STATEMENTS = [
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `ALTER TABLE missed_questions ADD COLUMN IF NOT EXISTS language TEXT`,
+  `CREATE TABLE IF NOT EXISTS doc_jobs (
+    job_id        TEXT PRIMARY KEY,
+    file_hash     TEXT NOT NULL,
+    language      TEXT NOT NULL,
+    visitor_id    TEXT NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
 ];
 
 type Queryable = {

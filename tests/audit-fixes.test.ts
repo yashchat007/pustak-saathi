@@ -19,6 +19,8 @@ import { resetMemoryAudioForTests } from "../lib/audio-store";
 import { resetMemoryCacheForTests } from "../lib/memory-cache";
 import { resetProgressMemoryForTests } from "../lib/progress";
 import { consumePaidRouteQuota, resetRateLimitMemoryForTests } from "../lib/rate-limit";
+import { rememberDocJobHash } from "../lib/doc-route";
+import { TEST_VISITOR_ID, testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -28,6 +30,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.88",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });
@@ -153,15 +156,20 @@ describe("extracted text cache", () => {
   });
 
   it("stores extracted text on the book cache", async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    const hash = await sha256PrefixFromBytes(bytes);
+    const form = new FormData();
+    form.append("file", new File([bytes], "book.pdf", { type: "application/pdf" }));
+    form.append("hash", hash);
+    form.append("extractedText", "Chapter 1\nपाठ");
     const save = await bookCachePost(
       sameOrigin("http://127.0.0.1/api/book-cache", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hash: "abcdef123456", extractedText: "Chapter 1\nपाठ" }),
+        body: form,
       }),
     );
     assert.equal(save.status, 200);
-    const load = await bookCacheGet(sameOrigin("http://127.0.0.1/api/book-cache?hash=abcdef123456"));
+    const load = await bookCacheGet(sameOrigin(`http://127.0.0.1/api/book-cache?hash=${hash}`));
     const body = (await load.json()) as { extractedText: string | null };
     assert.equal(body.extractedText, "Chapter 1\nपाठ");
   });
@@ -249,6 +257,7 @@ describe("doc status route", () => {
       );
     }) as typeof fetch;
 
+    await rememberDocJobHash("job_abc12345", "abcdef123456", "hi-IN", TEST_VISITOR_ID);
     const response = await docStatusGet(
       sameOrigin("http://127.0.0.1/api/doc/status?job_id=job_abc12345&hash=abcdef123456"),
     );

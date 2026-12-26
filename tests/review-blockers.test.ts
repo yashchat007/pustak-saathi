@@ -19,6 +19,7 @@ import { makeQuizQuestions } from "../lib/quiz";
 import { parseQuizValue } from "../lib/quiz-parse";
 import { consumePaidRouteQuota, resetRateLimitMemoryForTests } from "../lib/rate-limit";
 import { cleanUserFacingText } from "../lib/script-clean";
+import { testVisitorCookie } from "./http";
 
 const bengaliQuestions = [
   { question: "হামিদ কে?", expected_answer: "একটি ছেলে" },
@@ -63,18 +64,23 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       "sec-fetch-site": "same-origin",
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });
 }
 
 describe("visitor cookie lockout", () => {
-  it("lets an old unsigned cookie use the anonymous bucket instead of a hard 429", async () => {
+  it("rejects an unsigned cookie instead of treating it as a visitor", async () => {
     const unsigned = sameOrigin("http://127.0.0.1/api/tts", {
       method: "POST",
       headers: { cookie: "pustak_vid=11111111-1111-4111-8111-111111111111" },
     });
-    assert.equal((await consumePaidRouteQuota(unsigned, "tts")).ok, true);
+    const result = await consumePaidRouteQuota(unsigned, "tts");
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.status, 401);
+    }
   });
 
   it("mints exactly once on a first document visit and ignores static assets", async () => {

@@ -286,6 +286,7 @@ export function HomeApp() {
   const askedOnceRef = useRef(false);
   const quizDoneRef = useRef(false);
   const isAudioPlayingRef = useRef(false);
+  const uploadedFileRef = useRef<File | null>(null);
   const fileHashRef = useRef<string | undefined>(fileHash);
   const activeSampleIdRef = useRef<string | undefined>(undefined);
   const busy = status.kind === "working" || translateStatus.kind === "working";
@@ -739,6 +740,18 @@ export function HomeApp() {
 
   async function saveExtractedText(hash: string, text: string, language?: string) {
     try {
+      const file = uploadedFileRef.current;
+      if (file) {
+        const form = new FormData();
+        form.append("file", file, file.name || "book.pdf");
+        form.append("hash", hash);
+        form.append("extractedText", text);
+        if (language) {
+          form.append("language", language);
+        }
+        await clientFetch("/api/book-cache", { method: "POST", body: form });
+        return;
+      }
       await clientFetch("/api/book-cache", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -898,6 +911,7 @@ export function HomeApp() {
     activeSampleIdRef.current = undefined;
     setDemoActive(false);
     resetBookState();
+    uploadedFileRef.current = file;
     const gen = beginRequest();
     setFileName(file.name);
     setStatus({ kind: "working", message: flowCopy(outputLanguageRef.current).readingPdf });
@@ -1483,6 +1497,7 @@ export function HomeApp() {
       setOutputLanguageId(overrideLang);
     }
     const gen = beginRequest();
+    uploadedFileRef.current = null;
     setFileName(sample.title);
     setStatus({ kind: "working", message: flowCopy(targetLang).loadingSample });
     try {

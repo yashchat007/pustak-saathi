@@ -144,6 +144,13 @@ export async function lookupBookCache(
   };
 }
 
+export async function storedExtractedTextMatches(fileHash: string, text: string): Promise<boolean> {
+  const cached = await lookupBookCache(fileHash);
+  const stored = cached.extractedText?.trim() || "";
+  const incoming = normalizePageMarkers(text.trim());
+  return Boolean(stored) && stored === incoming;
+}
+
 export async function lookupExtractedText(
   fileHash: string,
   requestedLanguage?: string | null,

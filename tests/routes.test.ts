@@ -6,6 +6,7 @@ import { GET as progressGet, POST as progressPost } from "../app/api/progress/ro
 import { POST as transcribePost } from "../app/api/transcribe/route";
 import { resetProgressMemoryForTests, saveMissedQuestion } from "../lib/progress";
 import { resetRateLimitMemoryForTests } from "../lib/rate-limit";
+import { testVisitorCookie } from "./http";
 
 function sameOrigin(url: string, init?: RequestInit): Request {
   return new Request(url, {
@@ -15,6 +16,7 @@ function sameOrigin(url: string, init?: RequestInit): Request {
       origin: "http://127.0.0.1",
       host: "127.0.0.1",
       "x-forwarded-for": "203.0.113.40",
+      cookie: testVisitorCookie(),
       ...(init?.headers ?? {}),
     },
   });

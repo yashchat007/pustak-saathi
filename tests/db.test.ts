@@ -335,6 +335,8 @@ describe("database cache by file hash", () => {
         headers: { "Content-Type": "application/json" },
       })) as typeof fetch;
 
+    const { rememberExtractedText } = await import("../lib/book-cache");
+    await rememberExtractedText("bbbbbb123456", "source text");
     const result = await summarizeBookText({
       text: "source text",
       mode: "chunk",
