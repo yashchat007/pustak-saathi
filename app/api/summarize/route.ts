@@ -4,6 +4,7 @@ import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { statusForSarvamError } from "@/lib/sarvam";
 import { sampleTextForHash } from "@/lib/samples";
 import { readCachedSummary, summarizeBookText } from "@/lib/summarize";
+import { canonicalBookComparison } from "@/lib/text-utils";
 import { validateSummarizeRequest } from "@/lib/validate";
 
 export async function POST(request: Request): Promise<Response> {
@@ -23,7 +24,12 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const sampleText = await sampleTextForHash(parsed.value.fileHash);
-  if (sampleText && parsed.value.final && (parsed.value.mode !== "chunk" || parsed.value.text !== sampleText)) {
+  if (
+    sampleText &&
+    parsed.value.final &&
+    (parsed.value.mode !== "chunk" ||
+      canonicalBookComparison(parsed.value.text) !== canonicalBookComparison(sampleText))
+  ) {
     return jsonError("Sample book text does not match the saved book.", 400);
   }
 

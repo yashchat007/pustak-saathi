@@ -254,7 +254,41 @@ export function validateTranslateRequest(body: unknown): ValidationResult<Transl
     language = body.language;
   }
 
-  return { ok: true, value: { text, fileHash, language } };
+  let purpose: "summary" | "page" = "summary";
+  if (body.purpose !== undefined) {
+    if (body.purpose !== "summary" && body.purpose !== "page") {
+      return { ok: false, error: "purpose must be summary or page." };
+    }
+    purpose = body.purpose;
+  }
+
+  if (purpose === "page" && text.length > 2_200) {
+    return { ok: false, error: "Only one visible reading page (up to 2,200 characters) can be translated at a time." };
+  }
+
+  let sourceLanguage: string | undefined;
+  if (body.sourceLanguage !== undefined) {
+    const rawSource = readString(body.sourceLanguage)?.trim();
+    if (rawSource === "auto" || rawSource === "en" || rawSource === "en-IN") {
+      sourceLanguage = rawSource === "en" ? "en-IN" : rawSource;
+    } else if (rawSource && isOutputLanguageId(rawSource)) {
+      sourceLanguage = rawSource;
+    } else if (rawSource && isDocLanguageCode(rawSource)) {
+      sourceLanguage = rawSource;
+    } else {
+      return { ok: false, error: "sourceLanguage is not supported." };
+    }
+  }
+
+  let targetLanguage: string | undefined;
+  if (body.targetLanguage !== undefined) {
+    if (!isOutputLanguageId(body.targetLanguage)) {
+      return { ok: false, error: "targetLanguage must be one of the 10 supported Indian languages." };
+    }
+    targetLanguage = body.targetLanguage;
+  }
+
+  return { ok: true, value: { text, fileHash, language, purpose, sourceLanguage, targetLanguage } };
 }
 
 export function isDocJobId(value: string): boolean {

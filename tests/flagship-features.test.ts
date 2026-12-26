@@ -100,7 +100,7 @@ test("spoilerSafeExcerpt keeps full text at high progress and truncates at low p
 });
 
 test("reading-goal weekday calculation tracks Mon-Sun and today accurately", () => {
-  assert.deepEqual([...GOAL_MINUTE_OPTIONS], [10, 15, 20, 30]);
+  assert.deepEqual([...GOAL_MINUTE_OPTIONS], [5, 10, 15, 20, 30]);
   const wed = new Date(2026, 11, 23); // Wednesday Dec 23, 2026
   const wedStamp = resolutionDateStamp(wed);
   const monStamp = resolutionDateStamp(new Date(2026, 11, 21));

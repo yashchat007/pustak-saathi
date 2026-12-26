@@ -410,6 +410,12 @@ export function normalizePageMarkers(text: string): string {
   return text.replace(/\[Page (\d+)\][ \t]+/g, "[Page $1]\n");
 }
 
+export function canonicalBookComparison(text: string): string {
+  return normalizePageMarkers(text.replace(/\r\n/g, "\n").replace(/\r/g, "\n"))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function planSummaryChunks(text: string, maxChars = SUMMARY_CHUNK_CHARS): SummaryChunkPlan {
   const normalized = normalizePageMarkers(text);
   const chapters = detectChapters(normalized);

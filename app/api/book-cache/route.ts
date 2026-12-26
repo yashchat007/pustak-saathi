@@ -5,7 +5,7 @@ import { jsonError, readJsonBodyOrResponse, rejectOversizedUpload } from "@/lib/
 import { MAX_PDF_BYTES } from "@/lib/pdf-limits";
 import { consumePaidRouteQuota, requireSameAppRequest } from "@/lib/rate-limit";
 import { sampleTextForHash } from "@/lib/samples";
-import { MAX_BOOK_CHARS, normalizePageMarkers } from "@/lib/text-utils";
+import { canonicalBookComparison, MAX_BOOK_CHARS, normalizePageMarkers } from "@/lib/text-utils";
 import { isFileHash, validateDocLanguage } from "@/lib/validate";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -27,7 +27,7 @@ async function saveExtractedCache(options: {
   }
 
   const sampleText = await sampleTextForHash(options.hash);
-  if (sampleText && sampleText !== extractedText) {
+  if (sampleText && canonicalBookComparison(sampleText) !== canonicalBookComparison(extractedText)) {
     return jsonError("Sample book text does not match the saved book.", 400);
   }
 
