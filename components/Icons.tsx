@@ -334,6 +334,87 @@ export function SparkleBurstIcon({ className, size = 16 }: IconProps) {
   );
 }
 
+export function VolumeOnIcon({ className, size = 15 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.8a9 9 0 0 1 0 12.4" />
+    </SvgBase>
+  );
+}
+
+export function VolumeOffIcon({ className, size = 15 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="m16 9 5 6" />
+      <path d="m21 9-5 6" />
+    </SvgBase>
+  );
+}
+
+export function PlayDemoIcon({ className, size = 15 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="m10 8.5 6 3.5-6 3.5V8.5Z" />
+    </SvgBase>
+  );
+}
+
+export function ShareIcon({ className, size = 14 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <circle cx="18" cy="5.5" r="2.5" />
+      <circle cx="6" cy="12" r="2.5" />
+      <circle cx="18" cy="18.5" r="2.5" />
+      <path d="m8.2 10.7 7.6-4" />
+      <path d="m8.2 13.3 7.6 4" />
+    </SvgBase>
+  );
+}
+
+export function CopyIcon({ className, size = 14 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <path d="M6 15H5.5A2.5 2.5 0 0 1 3 12.5v-7A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5V6" />
+    </SvgBase>
+  );
+}
+
+export function CharacterMaskIcon({ className, size = 15 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M4 5.5h16v6a8 8 0 0 1-16 0v-6Z" />
+      <path d="M9 10h.01" />
+      <path d="M15 10h.01" />
+      <path d="M9.5 14a3.5 3.5 0 0 0 5 0" />
+    </SvgBase>
+  );
+}
+
+export function BrainRecallIcon({ className, size = 16 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <path d="M9.5 4a3.5 3.5 0 0 0-3.4 2.7A3 3 0 0 0 4 9.5c0 1.2.7 2.2 1.7 2.7a3.2 3.2 0 0 0-.2 1.1A3.2 3.2 0 0 0 8.7 16.5H12V4.5A2.5 2.5 0 0 0 9.5 4Z" />
+      <path d="M14.5 4a3.5 3.5 0 0 1 3.4 2.7A3 3 0 0 1 20 9.5c0 1.2-.7 2.2-1.7 2.7.1.3.2.7.2 1.1a3.2 3.2 0 0 1-3.2 3.2H12V4.5A2.5 2.5 0 0 1 14.5 4Z" />
+      <path d="M12 16.5V20" />
+    </SvgBase>
+  );
+}
+
+export function TargetGoalIcon({ className, size = 15 }: IconProps) {
+  return (
+    <SvgBase className={className} size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </SvgBase>
+  );
+}
+
 const SCRIPT_GLYPHS: Record<string, string> = {
   hi: "अ",
   bn: "অ",
@@ -364,10 +445,9 @@ export function AudioSilkRibbon({ playing = false, compact = false }: { playing?
     >
       <defs>
         <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#6366F1" />
-          <stop offset="36%" stopColor="#8B5CF6" />
-          <stop offset="72%" stopColor="#EA580C" />
-          <stop offset="100%" stopColor="#F59E0B" />
+          <stop offset="0%" stopColor="#D95D39" />
+          <stop offset="52%" stopColor="#E88B38" />
+          <stop offset="100%" stopColor="#F4B266" />
         </linearGradient>
       </defs>
       {compact ? (
@@ -489,12 +569,11 @@ export function InteractiveBookVisual({
       <svg className="book3d-ribbon" viewBox="0 0 220 42" fill="none">
         <defs>
           <linearGradient id="hero-silk-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#6366F1" stopOpacity="0.12" />
-            <stop offset="28%" stopColor="#6366F1" />
-            <stop offset="48%" stopColor="#8B5CF6" />
-            <stop offset="70%" stopColor="#EA580C" />
-            <stop offset="86%" stopColor="#F59E0B" />
-            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0.1" />
+            <stop offset="0%" stopColor="#D95D39" stopOpacity="0.08" />
+            <stop offset="28%" stopColor="#D95D39" />
+            <stop offset="56%" stopColor="#E89F4C" />
+            <stop offset="84%" stopColor="#9C6B43" />
+            <stop offset="100%" stopColor="#9C6B43" stopOpacity="0.06" />
           </linearGradient>
         </defs>
         <path
@@ -519,6 +598,13 @@ export function InteractiveBookVisual({
           strokeLinecap="round"
         />
       </svg>
+
+      <span className="book3d-float-glyph is-a" lang={htmlLangFor(langId)}>
+        {glyph}
+      </span>
+      <span className="book3d-float-glyph is-b" lang={htmlLangFor(langId === "hi" ? "ta" : langId === "ta" ? "bn" : "hi")}>
+        {nextGlyph}
+      </span>
 
       <span className={flipped ? "book3d is-flipped" : "book3d"}>
         <span className="book3d-cover" />

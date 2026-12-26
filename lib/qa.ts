@@ -508,7 +508,66 @@ export function normalizeQaResult(
   return { answer, quote: recovered, found: true };
 }
 
-function askCacheKey(request: AskRequest, language: string, mode: "short" | "explain"): string {
+function characterSystem(languageRaw?: string, characterName?: string): string {
+  const lang = outputLanguage(languageRaw);
+  const who = characterName?.trim()
+    ? characterName.trim()
+    : "the main protagonist of the provided excerpt";
+  return [
+    `Roleplay warmly in first person as ${who}, speaking directly to the reader.`,
+    "STRICT SPOILER-FREE RULE: Answer strictly using only the provided Book text excerpt. Never mention or hint at events beyond the excerpt.",
+    'Return JSON only: {"answer":"...","quote":"...","found":true}.',
+    `Write the answer field in natural conversational ${lang.englishName} (${lang.nativeName}), using ${lang.nativeName} script only. Do not mix in Devanagari unless the language itself uses Devanagari.`,
+    "Copy one short exact verbatim supporting sentence from the Book text into quote, keeping the quote in the exact original language and script of the Book text; never translate quote.",
+    `Only set found to false if the excerpt gives no clue to respond in character; in that case leave quote empty and say clearly in ${lang.englishName} that the book does not contain the answer.`,
+    "Do not invent facts or quotes.",
+  ].join(" ");
+}
+
+export function spoilerSafeExcerpt(text: string, readingProgress?: number): string {
+  const normalized = text.replace(/\r\n/g, "\n").trim();
+  if (!normalized) {
+    return "";
+  }
+  if (
+    readingProgress === undefined ||
+    !Number.isFinite(readingProgress) ||
+    readingProgress >= 95
+  ) {
+    return normalized;
+  }
+  const pct = Math.max(10, Math.min(95, readingProgress));
+  const targetLen = Math.max(1200, Math.round(normalized.length * (pct / 100)));
+  if (targetLen >= normalized.length) {
+    return normalized;
+  }
+  const window = normalized.slice(0, targetLen);
+  const lastEnd = Math.max(
+    window.lastIndexOf("।"),
+    window.lastIndexOf("."),
+    window.lastIndexOf("?"),
+    window.lastIndexOf("!"),
+    window.lastIndexOf("\n"),
+  );
+  if (lastEnd >= Math.floor(targetLen * 0.55)) {
+    return window.slice(0, lastEnd + 1).trim();
+  }
+  const lastSpace = window.lastIndexOf(" ");
+  if (lastSpace >= Math.floor(targetLen * 0.65)) {
+    return window.slice(0, lastSpace).trim();
+  }
+  return window.trim();
+}
+
+function progressBucket(readingProgress?: number): string {
+  if (readingProgress === undefined || !Number.isFinite(readingProgress)) {
+    return "100";
+  }
+  const pct = Math.max(10, Math.min(100, Math.round(readingProgress)));
+  return String(Math.min(100, Math.ceil(pct / 10) * 10));
+}
+
+function askCacheKey(request: AskRequest, language: string, mode: "short" | "explain" | "character"): string {
   const parts = [
     request.fileHash,
     language,
@@ -519,6 +578,8 @@ function askCacheKey(request: AskRequest, language: string, mode: "short" | "exp
   ];
   if (mode === "short") {
     parts.unshift("short");
+  } else if (mode === "character") {
+    parts.unshift("character", (request.characterName ?? "").trim().toLowerCase(), progressBucket(request.readingProgress));
   }
   return createHash("sha256").update(parts.join("\n")).digest("hex");
 }
@@ -537,18 +598,19 @@ function isLongerExplanation(answer: string, previousAnswer?: string): boolean {
 
 export async function readCachedAskAnswer(request: AskRequest): Promise<AskResponse | null> {
   const language = parseOutputLanguage(request.language);
-  const mode = request.mode === "explain" ? "explain" : "short";
+  const mode = request.mode === "explain" ? "explain" : request.mode === "character" ? "character" : "short";
   const key = askCacheKey(request, language, mode);
   const memory = memoryExplain().get(key);
   const stored = memory ?? (await getCachedExplain(key));
   if (!stored) {
     return null;
   }
-  const normalized = normalizeQaResult(stored, request.text, language, request.question);
+  const context = mode === "character" ? spoilerSafeExcerpt(request.text, request.readingProgress) : request.text;
+  const normalized = normalizeQaResult(stored, context, language, request.question);
   memoryExplain().set(key, normalized);
   return {
     ...normalized,
-    answer: normalized.found ? presentAskAnswer(normalized.answer, language, request.text) : normalized.answer,
+    answer: normalized.found ? presentAskAnswer(normalized.answer, language, context) : normalized.answer,
     tier: chooseQaTier(request.text),
   };
 }
@@ -564,7 +626,7 @@ function presentAskAnswer(answer: string, language: string, sourceText: string):
 async function writeAskCache(
   request: AskRequest,
   language: string,
-  mode: "short" | "explain",
+  mode: "short" | "explain" | "character",
   value: ExplainCacheValue,
 ): Promise<void> {
   const key = askCacheKey(request, language, mode);
@@ -575,7 +637,7 @@ async function writeAskCache(
 async function completeAsk(
   request: AskRequest,
   language: string,
-  mode: "short" | "explain",
+  mode: "short" | "explain" | "character",
   context: string,
   retry: boolean,
 ): Promise<{ answer: string; quote: string; found: boolean }> {
@@ -584,10 +646,17 @@ async function completeAsk(
       ? `\nPrevious question: ${request.previousQuestion}\nPrevious short answer: ${request.previousAnswer}\nWrite a longer explanation of that answer.`
       : "";
 
+  const system =
+    mode === "explain"
+      ? explainSystem(language, retry)
+      : mode === "character"
+        ? characterSystem(language, request.characterName)
+        : shortSystem(language);
+
   const raw = await createHindiChatCompletion({
-    system: mode === "explain" ? explainSystem(language, retry) : shortSystem(language),
+    system,
     user: `Mode: ${mode}\nQuestion: ${request.question}${followUp}\n\nBook text:\n${context}`,
-    maxTokens: mode === "explain" ? 900 : 400,
+    maxTokens: mode === "explain" ? 900 : 450,
     jsonObject: true,
     errorMessage: "Could not answer from the book.",
   });
@@ -626,7 +695,7 @@ export async function bookAskPrepared(fileHash: string, text: string): Promise<b
 
 export async function askBook(request: AskRequest): Promise<AskResponse> {
   const language = parseOutputLanguage(request.language);
-  const mode = request.mode === "explain" ? "explain" : "short";
+  const mode = request.mode === "explain" ? "explain" : request.mode === "character" ? "character" : "short";
   const tier = chooseQaTier(request.text);
 
   const cached = await readCachedAskAnswer({ ...request, mode });
@@ -634,16 +703,29 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
     return cached;
   }
 
-  let context = request.text;
+  let context =
+    mode === "character"
+      ? spoilerSafeExcerpt(request.text, request.readingProgress)
+      : request.text;
 
   if (mode === "explain" && request.previousQuote) {
     context = contextAroundQuote(request.text, request.previousQuote);
   } else if (tier === 2) {
-    const chunks = await loadOrStoreChunks(request.fileHash, request.text);
-    context = (await rankLongBookChunks(request.fileHash, request.question, chunks)).join("\n\n");
+    const baseText = context;
+    const chunks =
+      mode === "character"
+        ? splitOverlappingChunks(baseText)
+        : await loadOrStoreChunks(request.fileHash, request.text);
+    context =
+      mode === "character"
+        ? rankChunksBm25(request.question, chunks).join("\n\n") || baseText.slice(0, QA_EXPLAIN_WINDOW)
+        : (await rankLongBookChunks(request.fileHash, request.question, chunks)).join("\n\n");
   } else if (mode === "explain" && request.text.length > QA_EXPLAIN_WINDOW) {
     const chunks = splitOverlappingChunks(request.text);
     context = rankChunksBm25(request.question, chunks).join("\n\n") || request.text.slice(0, QA_EXPLAIN_WINDOW);
+  } else if (mode === "character" && context.length > QA_EXPLAIN_WINDOW * 3) {
+    const chunks = splitOverlappingChunks(context);
+    context = rankChunksBm25(request.question, chunks).join("\n\n") || context.slice(0, QA_EXPLAIN_WINDOW * 3);
   }
 
   return shareInflight(`ask:${askCacheKey(request, language, mode)}`, async () => {
@@ -662,10 +744,10 @@ export async function askBook(request: AskRequest): Promise<AskResponse> {
     const normalized = normalizeQaResult(parsed, context, language, request.question);
     const finalValue: ExplainCacheValue = {
       ...normalized,
-      answer: normalized.found ? presentAskAnswer(normalized.answer, language, request.text) : normalized.answer,
+      answer: normalized.found ? presentAskAnswer(normalized.answer, language, context) : normalized.answer,
     };
 
-    if (mode === "short" || !finalValue.found || (mode === "explain" && isLongerExplanation(finalValue.answer, request.previousAnswer))) {
+    if (mode !== "explain" || !finalValue.found || isLongerExplanation(finalValue.answer, request.previousAnswer)) {
       await writeAskCache(request, language, mode, finalValue);
     }
 

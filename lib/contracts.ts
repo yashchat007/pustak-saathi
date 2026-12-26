@@ -65,7 +65,7 @@ export type TranscribeResponse = {
   transcript: string;
 };
 
-export type AskMode = "short" | "explain";
+export type AskMode = "short" | "explain" | "character";
 
 export type AskRequest = {
   fileHash: string;
@@ -75,7 +75,31 @@ export type AskRequest = {
   previousQuestion?: string;
   previousAnswer?: string;
   previousQuote?: string;
+  characterName?: string;
+  readingProgress?: number;
   language?: string;
+};
+
+export type RecallRequest = {
+  fileHash: string;
+  text: string;
+  recall: string;
+  title?: string;
+  language?: string;
+};
+
+export type RecallMissedPoint = {
+  point: string;
+  question: string;
+  expected_answer: string;
+};
+
+export type RecallResponse = {
+  score: number;
+  remembered: string[];
+  missed: RecallMissedPoint[];
+  encouragement: string;
+  cached: boolean;
 };
 
 export type AskResponse = {

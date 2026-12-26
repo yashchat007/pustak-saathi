@@ -9,6 +9,7 @@ export type PaidRouteKind =
   | "grade"
   | "transcribe"
   | "ask"
+  | "recall"
   | "translate"
   | "doc"
   | "prepare"
@@ -26,6 +27,7 @@ const RULES: Record<PaidRouteKind, LimitRule> = {
   grade: { ipHour: 60, globalDay: 400 },
   transcribe: { ipHour: 30, globalDay: 300 },
   ask: { ipHour: 20, globalDay: 150 },
+  recall: { ipHour: 20, globalDay: 150 },
   translate: { ipHour: 20, globalDay: 100 },
   doc: { ipHour: 8, globalDay: 40 },
   prepare: { ipHour: 12, globalDay: 60 },

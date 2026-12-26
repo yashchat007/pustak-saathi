@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import {
+  CharacterMaskIcon,
   HeadphonesIcon,
   OpenBookQuoteIcon,
   SparkAskIcon,
@@ -10,6 +11,8 @@ import {
   detectQuoteLang,
 } from "@/components/Icons";
 import { MicButton } from "@/components/MicButton";
+import { playPageTurnSound } from "@/components/ui-sound";
+import { bookAwarePlaceholders, companionCopy } from "@/lib/companion-copy";
 import type { AskResponse, TtsResponse } from "@/lib/contracts";
 import { LONG_BOOK_ASK_CHARS } from "@/lib/text-utils";
 import { flowCopy, userFacingError } from "@/lib/flow-copy";
@@ -23,6 +26,11 @@ type AskPanelProps = {
   bookText: string;
   title: string;
   language?: string;
+  readingProgress?: number;
+  demoMode?: "study" | "character" | null;
+  demoQuestion?: string;
+  demoAnswer?: AskResponse | null;
+  demoCharacterName?: string;
   onAnswerReady?: () => void;
   onPlayingChange?: (playing: boolean) => void;
 };
@@ -36,16 +44,32 @@ async function readError(response: Response, fallback: string, language = "hi"):
   }
 }
 
-export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerReady, onPlayingChange }: AskPanelProps) {
+export function AskPanel({
+  fileHash,
+  bookText,
+  title,
+  language = "hi",
+  readingProgress = 100,
+  demoMode = null,
+  demoQuestion,
+  demoAnswer = null,
+  demoCharacterName,
+  onAnswerReady,
+  onPlayingChange,
+}: AskPanelProps) {
   const copy = uiCopy(language);
   const flow = flowCopy(language);
+  const companion = companionCopy(language);
+  const placeholders = bookAwarePlaceholders(language, title);
   const askError = bilingual(copy.couldNotAsk, "Could not ask the book.");
   const speakError = bilingual(copy.couldNotSpeakAnswer, "Could not speak the answer.");
+  const [askStyle, setAskStyle] = useState<"study" | "character">("study");
+  const [characterName, setCharacterName] = useState("");
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<AskResponse | null>(null);
+  const [userAnswer, setAnswer] = useState<AskResponse | null>(null);
   const [audio, setAudio] = useState<TtsResponse | null>(null);
   const [busy, setBusy] = useState(false);
-  const [busyMode, setBusyMode] = useState<"short" | "explain" | "audio" | null>(null);
+  const [busyMode, setBusyMode] = useState<"short" | "explain" | "character" | "audio" | null>(null);
   const [error, setError] = useState("");
   const [lastQuestion, setLastQuestion] = useState("");
   const longBook = bookText.length > LONG_BOOK_ASK_CHARS;
@@ -56,6 +80,12 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
   const askGenRef = useRef(0);
   const askAbortRef = useRef<AbortController | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
+
+  const effectiveStyle = demoMode ?? askStyle;
+  const effectiveCharacterName = demoMode === "character" && demoCharacterName ? demoCharacterName : characterName;
+  const answer = demoAnswer ?? userAnswer;
+  const shownQuestion = demoAnswer && demoQuestion ? demoQuestion : lastQuestion;
+  const isCharacterMode = effectiveStyle === "character";
 
   useEffect(() => {
     mountedRef.current = true;
@@ -93,11 +123,24 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
     };
   }, [fileHash, bookText, longBook]);
 
-  async function ask(mode: "short" | "explain") {
-    if (askInFlightRef.current || busy || preparing) {
+  function switchStyle(next: "study" | "character") {
+    if (next === askStyle || busy) {
       return;
     }
-    const asked = mode === "explain" ? lastQuestion || question.trim() : question.trim();
+    playPageTurnSound();
+    setAskStyle(next);
+    setAnswer(null);
+    setAudio(null);
+    setError("");
+    setLastQuestion("");
+  }
+
+  async function ask(mode: "short" | "explain" | "character") {
+    if (demoAnswer || askInFlightRef.current || busy || preparing) {
+      return;
+    }
+    const effectiveMode = mode === "short" && effectiveStyle === "character" ? "character" : mode;
+    const asked = effectiveMode === "explain" ? lastQuestion || question.trim() : question.trim();
     if (!asked) {
       return;
     }
@@ -109,7 +152,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
     const controller = new AbortController();
     askAbortRef.current = controller;
     setBusy(true);
-    setBusyMode(mode);
+    setBusyMode(effectiveMode);
     setError("");
     setAudio(null);
     const timer = window.setTimeout(
@@ -125,8 +168,10 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
           fileHash,
           question: asked,
           text: bookText,
-          mode,
+          mode: effectiveMode,
           language,
+          characterName: effectiveMode === "character" ? characterName.trim() || undefined : undefined,
+          readingProgress: effectiveMode === "character" ? Math.max(10, Math.min(100, readingProgress || 100)) : undefined,
           previousQuestion: lastQuestion,
           previousAnswer: answer?.found ? answer.answer : undefined,
           previousQuote: answer?.found ? answer.quote : undefined,
@@ -143,7 +188,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
         return;
       }
       if (
-        mode === "explain" &&
+        effectiveMode === "explain" &&
         data.found &&
         answer?.found &&
         data.answer.trim().length <= answer.answer.trim().length
@@ -163,7 +208,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
       }
       if (caught instanceof Error && caught.name === "AbortError") {
         setError(
-          mode === "explain"
+          effectiveMode === "explain"
             ? flow.explainTimeout
             : flow.answerTimeout,
         );
@@ -243,10 +288,63 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
 
   return (
     <section className="rail-section ask-panel stack">
-      <div className="section-head">
-        <SparkAskIcon size={17} className="section-icon is-acoustic" />
-        <h2>{bilingual(copy.askTheBook, "Ask the book")}</h2>
+      <div className="section-head is-split">
+        <div className="section-head-title">
+          {isCharacterMode ? (
+            <CharacterMaskIcon size={17} className="section-icon is-lavender" />
+          ) : (
+            <SparkAskIcon size={17} className="section-icon is-acoustic" />
+          )}
+          <h2>{bilingual(copy.askTheBook, "Ask the book")}</h2>
+        </div>
+        {isCharacterMode ? (
+          <span className="spoiler-free-pill">{companion.spoilerFreeBadge}</span>
+        ) : null}
       </div>
+
+      <div className="ask-mode-switch" role="tablist" aria-label={copy.askTheBook}>
+        <span
+          className={isCharacterMode ? "ask-mode-thumb is-character" : "ask-mode-thumb"}
+          aria-hidden="true"
+        />
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveStyle === "study"}
+          className={effectiveStyle === "study" ? "ask-mode-tab is-active" : "ask-mode-tab"}
+          onClick={() => switchStyle("study")}
+        >
+          <SparkAskIcon size={13} />
+          <span>{companion.studyAskTab}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={effectiveStyle === "character"}
+          className={effectiveStyle === "character" ? "ask-mode-tab is-active is-character" : "ask-mode-tab"}
+          onClick={() => switchStyle("character")}
+        >
+          <CharacterMaskIcon size={13} />
+          <span>{companion.characterTab}</span>
+        </button>
+      </div>
+
+      {isCharacterMode ? (
+        <div className="character-bar">
+          <label className="character-label" htmlFor="ask-character-name">
+            {companion.characterNameLabel}
+          </label>
+          <input
+            id="ask-character-name"
+            className="character-input"
+            value={effectiveCharacterName}
+            placeholder={placeholders.characterPlaceholder}
+            disabled={busy || Boolean(demoMode)}
+            onChange={(event) => setCharacterName(event.target.value)}
+          />
+          <p className="character-hint">{companion.characterGreetingHint}</p>
+        </div>
+      ) : null}
 
       {preparing ? (
         <p className="status status-working">
@@ -264,8 +362,9 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
             <input
               id="ask-question"
               className="capsule-input"
-              value={question}
-              disabled={busy || preparing}
+              value={demoAnswer && demoQuestion ? demoQuestion : question}
+              placeholder={isCharacterMode ? placeholders.characterQuestionPlaceholder : placeholders.askPlaceholder}
+              disabled={busy || preparing || Boolean(demoAnswer)}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -275,7 +374,7 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
               }}
             />
             <MicButton
-              disabled={busy || preparing}
+              disabled={busy || preparing || Boolean(demoAnswer)}
               engine="saaras"
               language={language}
               onTranscript={setQuestion}
@@ -285,11 +384,11 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
           <button
             className="button ask-submit-btn"
             type="button"
-            disabled={busy || preparing || !question.trim()}
+            disabled={busy || preparing || Boolean(demoAnswer) || !question.trim()}
             onClick={() => void ask("short")}
           >
-            {busy && busyMode === "short" ? <SpinnerIcon size={14} /> : null}
-            <span>{busy && busyMode === "short" ? copy.asking : copy.ask}</span>
+            {busy && (busyMode === "short" || busyMode === "character") ? <SpinnerIcon size={14} /> : null}
+            <span>{busy && (busyMode === "short" || busyMode === "character") ? copy.asking : copy.ask}</span>
           </button>
         </div>
       </div>
@@ -298,14 +397,14 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
 
       {answer ? (
         <div className="ask-thread stack">
-          {lastQuestion ? (
+          {shownQuestion ? (
             <div className="asked-chip">
-              <span>{lastQuestion}</span>
+              <span>{shownQuestion}</span>
             </div>
           ) : null}
 
           {answer.found ? (
-            <div className="ask-answer-block stack">
+            <div className={isCharacterMode ? "ask-answer-block is-character stack" : "ask-answer-block stack"}>
               <p className="summary ask-answer-text">{answer.answer}</p>
 
               {answer.quote.trim() ? (
@@ -320,26 +419,30 @@ export function AskPanel({ fileHash, bookText, title, language = "hi", onAnswerR
                 </figure>
               ) : null}
 
-              <div className="actions">
-                <button
-                  className="button secondary btn-sm"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void ask("explain")}
-                >
-                  {busy && busyMode === "explain" ? <SpinnerIcon size={13} /> : null}
-                  <span>{busy && busyMode === "explain" ? copy.explaining : copy.explainThis}</span>
-                </button>
-                <button
-                  className="button secondary btn-sm"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void playAnswer()}
-                >
-                  {busy && busyMode === "audio" ? <SpinnerIcon size={13} /> : <HeadphonesIcon size={14} />}
-                  <span>{copy.playAnswer}</span>
-                </button>
-              </div>
+              {!demoAnswer ? (
+                <div className="actions">
+                  {!isCharacterMode ? (
+                    <button
+                      className="button secondary btn-sm"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void ask("explain")}
+                    >
+                      {busy && busyMode === "explain" ? <SpinnerIcon size={13} /> : null}
+                      <span>{busy && busyMode === "explain" ? copy.explaining : copy.explainThis}</span>
+                    </button>
+                  ) : null}
+                  <button
+                    className="button secondary btn-sm"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void playAnswer()}
+                  >
+                    {busy && busyMode === "audio" ? <SpinnerIcon size={13} /> : <HeadphonesIcon size={14} />}
+                    <span>{copy.playAnswer}</span>
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="status ask-not-found">
