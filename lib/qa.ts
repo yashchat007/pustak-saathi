@@ -75,12 +75,109 @@ export function splitOverlappingChunks(
   return chunks.filter((chunk) => chunk.length > 0);
 }
 
+const DEVANAGARI_VOWELS: Record<string, string> = {
+  "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
+  "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o", "ॲ": "a",
+};
+
+const DEVANAGARI_MATRAS: Record<string, string> = {
+  "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri",
+  "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "a",
+  "ं": "n", "ँ": "n", "ः": "h",
+};
+
+const DEVANAGARI_CONSONANTS: Record<string, string> = {
+  "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+  "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+  "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+  "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+  "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m",
+  "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
+  "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+  "क़": "k", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "r", "ढ़": "rh", "फ़": "f",
+};
+
+export function transliterateDevanagariToLatin(input: string): string {
+  const chars = Array.from(input);
+  let out = "";
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i] ?? "";
+    const next = chars[i + 1] ?? "";
+    const combined = next === "़" ? `${ch}${next}` : ch;
+    if (combined.length === 2) {
+      i += 1;
+    }
+    const after = chars[i + 1] ?? "";
+    if (DEVANAGARI_CONSONANTS[combined]) {
+      out += DEVANAGARI_CONSONANTS[combined];
+      if (after === "्") {
+        i += 1;
+      } else if (DEVANAGARI_MATRAS[after]) {
+        out += DEVANAGARI_MATRAS[after];
+        i += 1;
+      } else if (after && (DEVANAGARI_CONSONANTS[after] || DEVANAGARI_VOWELS[after])) {
+        out += "a";
+      }
+      continue;
+    }
+    if (DEVANAGARI_VOWELS[combined]) {
+      out += DEVANAGARI_VOWELS[combined];
+      continue;
+    }
+    if (DEVANAGARI_MATRAS[combined]) {
+      out += DEVANAGARI_MATRAS[combined];
+      continue;
+    }
+    out += combined;
+  }
+  return out;
+}
+
+function phoneticSkeleton(latinToken: string): string {
+  return latinToken
+    .toLowerCase()
+    .replace(/ph/g, "f")
+    .replace(/th/g, "t")
+    .replace(/dh/g, "d")
+    .replace(/kh/g, "k")
+    .replace(/gh/g, "g")
+    .replace(/bh/g, "b")
+    .replace(/sh/g, "s")
+    .replace(/ck/g, "k")
+    .replace(/c(?=[eiy])/g, "s")
+    .replace(/c/g, "k")
+    .replace(/v/g, "w")
+    .replace(/[aeiouy]+/g, "")
+    .replace(/(.)\1+/g, "$1");
+}
+
 function tokenize(text: string): string[] {
-  return text
+  const base = text
     .toLowerCase()
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .map((token) => token.trim())
     .filter((token) => token.length > 1);
+
+  const out: string[] = [];
+  for (const token of base) {
+    out.push(token);
+    if (/[\u0900-\u097F]/.test(token)) {
+      const latin = transliterateDevanagariToLatin(token).replace(/[^a-z0-9]/g, "");
+      if (latin.length >= 3) {
+        out.push(latin);
+        const skel = phoneticSkeleton(latin);
+        if (skel.length >= 3) {
+          out.push(`ph:${skel}`);
+        }
+      }
+    } else if (/^[a-z]{4,}$/.test(token)) {
+      const skel = phoneticSkeleton(token);
+      if (skel.length >= 3) {
+        out.push(`ph:${skel}`);
+      }
+    }
+  }
+  return out;
 }
 
 export function rankChunksBm25(question: string, chunks: string[], topN = QA_TOP_CHUNKS): string[] {
@@ -301,7 +398,8 @@ function shortSystem(languageRaw?: string): string {
     "Answer only from the book text.",
     'Return JSON only: {"answer":"...","quote":"...","found":true}.',
     `Write a fuller, helpful, well-grounded answer in 2 to 3 concise sentences in ${lang.englishName} (${lang.nativeName}), using the native script (never a terse 4-5 word stub).`,
-    "When the book text answers the question (directly or clearly from the described events), set found to true and copy one complete exact verbatim supporting sentence from the book text into quote.",
+    "Carefully match transliterated names of people and places across scripts (for example, Hindi names like 'नेदरफील्ड पार्क', 'बिंगली', 'बेनेट' refer to English 'Netherfield Park', 'Bingley', 'Bennet') and read across consecutive dialogue lines to find the exact person, place, or fact asked.",
+    "When the book text answers the question (directly or clearly from the described events), set found to true, directly state the exact name or fact from the text, and copy one complete exact verbatim supporting sentence from the book text into quote.",
     "Keep quote verbatim in the exact original language and script of the book text; never translate quote, and always end quote at a complete sentence boundary.",
     `Only set found to false when the book text genuinely does not contain the answer; in that case leave quote empty and say clearly in ${lang.englishName} that the book does not contain the answer.`,
     `Write the answer field in ${lang.nativeName} script only. Transliterate names and culture terms. Do not mix in Devanagari unless the language itself uses Devanagari.`,
@@ -617,7 +715,7 @@ function askCacheKey(request: AskRequest, language: string, mode: "short" | "exp
     request.previousQuote ?? "",
   ];
   if (mode === "short") {
-    parts.unshift("short");
+    parts.unshift("short:v2");
   } else if (mode === "character") {
     parts.unshift("character", (request.characterName ?? "").trim().toLowerCase(), progressBucket(request.readingProgress));
   }

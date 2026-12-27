@@ -55,7 +55,12 @@ import { isSoundMuted, playPageTurnSound, setSoundMuted as persistSoundMuted } f
 import { QuizCard } from "@/components/QuizCard";
 import { ReviewMissed } from "@/components/ReviewMissed";
 import { UploadBox } from "@/components/UploadBox";
-import { localizedChapterTitle, parseBookIntoChapters, splitPageIntoParagraphs } from "@/lib/chapters";
+import {
+  localizedChapterTitle,
+  parseBookIntoChapters,
+  sentenceIndexForAudioRatio,
+  splitPageIntoParagraphs,
+} from "@/lib/chapters";
 import { companionCopy } from "@/lib/companion-copy";
 import { readerCopy } from "@/lib/reader-copy";
 import type {
@@ -420,11 +425,8 @@ export function HomeApp() {
     if (!deckPlaying || activePageInfo.totalSentences <= 0) {
       return null;
     }
-    return Math.min(
-      activePageInfo.totalSentences - 1,
-      Math.max(0, Math.floor(deckRatio * activePageInfo.totalSentences)),
-    );
-  }, [deckPlaying, deckRatio, activePageInfo.totalSentences]);
+    return sentenceIndexForAudioRatio(activePageInfo, deckRatio);
+  }, [deckPlaying, deckRatio, activePageInfo]);
   const completedChapterList = useMemo(
     () => getCompletedChapters(resolution, fileHash),
     [resolution, fileHash],

@@ -6,6 +6,7 @@ import { clientFetch, isTimeoutError } from "@/lib/client-http";
 import type { TtsResponse } from "@/lib/contracts";
 import { userFacingError } from "@/lib/flow-copy";
 import { readerCopy } from "@/lib/reader-copy";
+import { chunkText, TTS_CHUNK_CHARS } from "@/lib/text-utils";
 
 const SPEEDS = [0.85, 1, 1.25, 1.5] as const;
 const WAVE_BARS = [0.36, 0.72, 0.54, 0.94, 0.62, 1.0, 0.48, 0.86, 0.66, 0.92, 0.5, 0.74];
@@ -74,10 +75,37 @@ export function BottomAudioDeck({
     return `/api/audio?hash=${encodeURIComponent(activeAudio.hash)}&part=${safePart}`;
   }, [activeAudio, part]);
 
+  const partRanges = useMemo(() => {
+    const partCount = Math.max(1, activeAudio?.parts ?? 1);
+    const chunks = chunkText(pageText.trim(), TTS_CHUNK_CHARS);
+    if (chunks.length === partCount && partCount > 1) {
+      const total = chunks.reduce((sum, c) => sum + Math.max(1, c.length), 0) || 1;
+      let cursor = 0;
+      return chunks.map((c) => {
+        const start = cursor / total;
+        cursor += Math.max(1, c.length);
+        return { start, end: cursor / total };
+      });
+    }
+    return Array.from({ length: partCount }, (_, idx) => ({
+      start: idx / partCount,
+      end: (idx + 1) / partCount,
+    }));
+  }, [activeAudio?.parts, pageText]);
+
+  const computeOverallRatio = useCallback(
+    (partIdx: number, partFrac: number) => {
+      const clampedFrac = Math.min(1, Math.max(0, partFrac));
+      const span = partRanges[partIdx] ?? { start: 0, end: 1 };
+      return Math.min(1, Math.max(0, span.start + clampedFrac * (span.end - span.start)));
+    },
+    [partRanges],
+  );
+
   const ratio = demoMode
     ? demoProgress
     : duration > 0 && activeAudio
-      ? Math.min(1, Math.max(0, (part + currentTime / duration) / Math.max(1, activeAudio.parts)))
+      ? computeOverallRatio(part, currentTime / duration)
       : 0;
 
   useEffect(() => {
@@ -119,6 +147,28 @@ export function BottomAudioDeck({
       el.playbackRate = speed;
     }
   }, [speed, activeSrc]);
+
+  // Smooth real-time progress tracking via rAF (~20Hz) so sentence highlights stay in tight sync with speech.
+  useEffect(() => {
+    if (demoMode || !playing || !activeAudio) {
+      return;
+    }
+    let rafId = 0;
+    let lastEmit = 0;
+    const tick = (now: number) => {
+      const el = audioRef.current;
+      if (el && !el.paused && Number.isFinite(el.duration) && el.duration > 0) {
+        if (now - lastEmit >= 50) {
+          lastEmit = now;
+          const overall = computeOverallRatio(part, el.currentTime / el.duration);
+          onPlaybackProgress?.(overall, true);
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [demoMode, playing, activeAudio, part, computeOverallRatio, onPlaybackProgress]);
 
   // Simulated gentle narration sweep exclusively for the zero-credit Guided Demo.
   useEffect(() => {
@@ -268,9 +318,7 @@ export function BottomAudioDeck({
     const target = nextVal * duration;
     el.currentTime = target;
     setCurrentTime(target);
-    const totalRatio = activeAudio
-      ? Math.min(1, Math.max(0, (part + nextVal) / Math.max(1, activeAudio.parts)))
-      : nextVal;
+    const totalRatio = activeAudio ? computeOverallRatio(part, nextVal) : nextVal;
     onPlaybackProgress?.(totalRatio, playing);
   };
 
@@ -385,10 +433,7 @@ export function BottomAudioDeck({
               setCurrentTime(el.currentTime);
               const dur = el.duration || 0;
               if (dur > 0 && activeAudio) {
-                const overall = Math.min(
-                  1,
-                  Math.max(0, (part + el.currentTime / dur) / Math.max(1, activeAudio.parts)),
-                );
+                const overall = computeOverallRatio(part, el.currentTime / dur);
                 onPlaybackProgress?.(overall, !el.paused);
               }
             }}
