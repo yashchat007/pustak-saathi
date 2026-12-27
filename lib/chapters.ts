@@ -299,6 +299,8 @@ export function parseBookIntoChapters(rawBookText: string): ParsedBook {
 export type ReaderSentence = {
   text: string;
   globalIdx: number;
+  startRatio: number;
+  endRatio: number;
 };
 
 export type ReaderParagraph = {
@@ -307,6 +309,26 @@ export type ReaderParagraph = {
   isHeading: boolean;
   sentences: ReaderSentence[];
 };
+
+const READER_ABBR_TOKEN = "\uE001";
+const READER_ABBR_PATTERN = /\b(Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr)\./gi;
+
+function splitParagraphSentences(text: string): string[] {
+  const protectedText = text.replace(READER_ABBR_PATTERN, `$1${READER_ABBR_TOKEN}`);
+  const pieces = protectedText
+    .split(/(?<=[।॥.!?]["”’']?)\s+(?![a-z])/)
+    .map((s) => s.replaceAll(READER_ABBR_TOKEN, ".").trim())
+    .filter(Boolean);
+  return pieces.length > 0 ? pieces : [text];
+}
+
+function sentenceSpeakWeight(text: string, isHeading: boolean): number {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const baseChars = Math.max(4, clean.length);
+  // Headings and sentence endings have natural TTS pauses (~12-16 chars of speech duration)
+  const pauseWeight = isHeading ? 16 : 12;
+  return baseChars + pauseWeight;
+}
 
 export function splitPageIntoParagraphs(pageText: string): {
   paragraphs: ReaderParagraph[];
@@ -331,23 +353,69 @@ export function splitPageIntoParagraphs(pageText: string): {
   }
 
   let globalIdx = 0;
-  const paragraphs: ReaderParagraph[] = expanded.map((text, index) => {
+  const rawEntries: Array<{
+    index: number;
+    text: string;
+    isHeading: boolean;
+    pieces: Array<{ text: string; globalIdx: number; weight: number }>;
+  }> = [];
+
+  let totalWeight = 0;
+  for (let index = 0; index < expanded.length; index += 1) {
+    const text = expanded[index] ?? "";
     const isHeading =
       index <= 1 &&
       text.length <= 58 &&
       !/[।.!?,;"”]$/.test(text) &&
       text.split(/\s+/).length <= 8;
-    const pieces = text
-      .split(/(?<=[।॥.!?])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const sentences: ReaderSentence[] = (pieces.length > 0 ? pieces : [text]).map((piece) => {
-      const item = { text: piece, globalIdx };
+    const pieces = splitParagraphSentences(text).map((piece) => {
+      const weight = sentenceSpeakWeight(piece, isHeading);
+      totalWeight += weight;
+      const item = { text: piece, globalIdx, weight };
       globalIdx += 1;
       return item;
     });
-    return { index, text, isHeading, sentences };
-  });
+    rawEntries.push({ index, text, isHeading, pieces });
+  }
+
+  const denom = Math.max(1, totalWeight);
+  let cursor = 0;
+  const paragraphs: ReaderParagraph[] = rawEntries.map((entry) => ({
+    index: entry.index,
+    text: entry.text,
+    isHeading: entry.isHeading,
+    sentences: entry.pieces.map((piece) => {
+      const startRatio = cursor / denom;
+      cursor += piece.weight;
+      const endRatio = cursor / denom;
+      return {
+        text: piece.text,
+        globalIdx: piece.globalIdx,
+        startRatio,
+        endRatio,
+      };
+    }),
+  }));
 
   return { paragraphs, totalSentences: globalIdx };
+}
+
+export function sentenceIndexForAudioRatio(
+  pageInfo: { paragraphs: ReaderParagraph[]; totalSentences: number },
+  ratio: number,
+): number | null {
+  if (pageInfo.totalSentences <= 0) {
+    return null;
+  }
+  const clamped = Math.min(1, Math.max(0, ratio));
+  let lastIdx = 0;
+  for (const para of pageInfo.paragraphs) {
+    for (const sentence of para.sentences) {
+      lastIdx = sentence.globalIdx;
+      if (clamped < sentence.endRatio) {
+        return sentence.globalIdx;
+      }
+    }
+  }
+  return lastIdx;
 }

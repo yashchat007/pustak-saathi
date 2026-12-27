@@ -402,7 +402,31 @@ export function BookReader({
           return (
             <div key={para.index} className="para-block">
               {para.isHeading ? (
-                <h2 className="reader-subhead">{para.text}</h2>
+                <h2 className="reader-subhead">
+                  {para.sentences.map((sentence, idx) => {
+                    const isActive = isAudioPlaying && activeSentenceIdx === sentence.globalIdx;
+                    const isRead =
+                      isAudioPlaying &&
+                      activeSentenceIdx !== null &&
+                      sentence.globalIdx < activeSentenceIdx;
+                    return (
+                      <span
+                        key={sentence.globalIdx}
+                        ref={isActive ? activeSentenceRef : undefined}
+                        className={[
+                          "reader-sentence",
+                          isActive ? "is-active" : "",
+                          isRead ? "is-read" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        {sentence.text}
+                        {idx < para.sentences.length - 1 ? " " : ""}
+                      </span>
+                    );
+                  })}
+                </h2>
               ) : (
                 <p
                   className={[
