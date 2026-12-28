@@ -6,6 +6,8 @@ Most "AI book" apps replace reading with a summary. Pustak Saathi keeps the book
 
 **Live app:** https://pustak-saathi.apps.grok.bot
 
+**Watch Pustak Saathi in action:** https://youtu.be/OgFVZAHZXGs
+
 Sarvam Year-End Hackathon 2026 | Track: **Resolution 01: Read More Books** - Build something that helps people read more and remember it.
 
 ## Try it in one minute

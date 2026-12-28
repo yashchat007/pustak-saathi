@@ -26,9 +26,9 @@ async function sampleIndex(): Promise<SampleIndex> {
       continue;
     }
     byHash.set(await sha256PrefixFromText(text), text);
-    const rawNormalized = normalizePageMarkers(rawTrimmed);
-    if (rawNormalized && rawNormalized !== text) {
-      byHash.set(await sha256PrefixFromText(rawNormalized), text);
+    const crlf = normalizePageMarkers(lf.replace(/\n/g, "\r\n"));
+    if (crlf && crlf !== text) {
+      byHash.set(await sha256PrefixFromText(crlf), text);
     }
   }
   globalSamples.__pustakSamples = { byHash };

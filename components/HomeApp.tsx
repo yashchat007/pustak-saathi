@@ -1655,10 +1655,14 @@ export function HomeApp() {
       return;
     }
     const hadSummary = Boolean(summary);
-    setStatus({
-      kind: "working",
-      message: uiCopy(next).loadingSummary,
-    });
+    const shouldFetchSummary =
+      hadSummary && drawerOpen && (drawerTab === "recap" || drawerTab === "quiz");
+    if (shouldFetchSummary) {
+      setStatus({
+        kind: "working",
+        message: uiCopy(next).loadingSummary,
+      });
+    }
     const cached = await loadCachedBook(fileHash, next);
     if (!requestIsCurrent(gen)) {
       return;
@@ -1668,7 +1672,7 @@ export function HomeApp() {
       setStatus({ kind: "idle", message: "" });
       return;
     }
-    if (!hadSummary) {
+    if (!shouldFetchSummary) {
       setStatus({ kind: "idle", message: "" });
       return;
     }
