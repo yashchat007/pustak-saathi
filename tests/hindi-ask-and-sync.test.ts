@@ -80,3 +80,28 @@ test("protects Mr./Mrs. abbreviations and weights sentence spans by spoken lengt
   assert.equal(sentenceIndexForAudioRatio(info, 0.5), 1);
   assert.equal(sentenceIndexForAudioRatio(info, 0.98), 3);
 });
+
+test("boosts sentences containing matched transliterated entity tokens over adjacent lines", () => {
+  const source = [
+    "Mrs. Bennet told her husband that a young man had arrived in the neighbourhood.",
+    "Mrs. Long says that Netherfield Park is taken by a young man of large fortune from the north of England.",
+  ].join(" ");
+
+  const recovered = findSupportingSentence(source, [
+    "नेदरफील्ड पार्क में कौन आया है?",
+    "नेदरफील्ड पार्क एक धनी युवक ने लिया है।",
+  ]);
+  assert.ok(recovered.includes("Netherfield Park"));
+  assert.ok(recovered.includes("fortune"));
+});
+
+test("defers Recap/Quiz summary fetch on language switch when Companion Drawer is closed", () => {
+  const homeApp = readFileSync(path.join(process.cwd(), "components", "HomeApp.tsx"), "utf8");
+  assert.match(
+    homeApp,
+    /const shouldFetchSummary =\s*hadSummary && drawerOpen && \(drawerTab === "recap" \|\| drawerTab === "quiz"\);/,
+  );
+  const audioDeck = readFileSync(path.join(process.cwd(), "components", "BottomAudioDeck.tsx"), "utf8");
+  assert.ok(audioDeck.includes("const playTimerRef = useRef<number | null>(null);"));
+  assert.ok(audioDeck.includes("if (!mountedRef.current || controller.signal.aborted)"));
+});

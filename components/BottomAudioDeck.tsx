@@ -63,8 +63,16 @@ export function BottomAudioDeck({
   const [demoProgress, setDemoProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const playTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const speed = playbackRate ?? SPEEDS[speedIdx];
+
+  const clearPlayTimer = useCallback(() => {
+    if (playTimerRef.current !== null) {
+      window.clearTimeout(playTimerRef.current);
+      playTimerRef.current = null;
+    }
+  }, []);
 
   const activeAudio = audioPageKey === pageKey ? audioData : null;
   const activeSrc = useMemo(() => {
@@ -112,12 +120,14 @@ export function BottomAudioDeck({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      clearPlayTimer();
       abortRef.current?.abort();
     };
-  }, []);
+  }, [clearPlayTimer]);
 
   // Cleanly stop audio when switching page/chapter/language/book (zero auto-prefetch).
   useEffect(() => {
+    clearPlayTimer();
     abortRef.current?.abort();
     const el = audioRef.current;
     if (el) {
@@ -138,8 +148,11 @@ export function BottomAudioDeck({
       onPlayingChange?.(false);
       onPlaybackProgress?.(0, false);
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, [pageKey, language, onPlayingChange, onPlaybackProgress]);
+    return () => {
+      clearPlayTimer();
+      window.cancelAnimationFrame(frame);
+    };
+  }, [pageKey, language, onPlayingChange, onPlaybackProgress, clearPlayTimer]);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -240,7 +253,12 @@ export function BottomAudioDeck({
       setCurrentTime(0);
       setDuration(0);
       onListened?.();
-      window.setTimeout(() => {
+      clearPlayTimer();
+      playTimerRef.current = window.setTimeout(() => {
+        playTimerRef.current = null;
+        if (!mountedRef.current || controller.signal.aborted) {
+          return;
+        }
         const el = audioRef.current;
         if (!el) {
           return;
@@ -268,7 +286,7 @@ export function BottomAudioDeck({
         setLoading(false);
       }
     }
-  }, [pageText, loading, fileHash, language, copy.audioError, pageKey, onListened, speed, onPlayingChange]);
+  }, [pageText, loading, fileHash, language, copy.audioError, pageKey, onListened, speed, onPlayingChange, clearPlayTimer]);
 
   const onTogglePlay = () => {
     if (demoMode) {
@@ -441,7 +459,13 @@ export function BottomAudioDeck({
               if (activeAudio && part + 1 < activeAudio.parts) {
                 setPart((p) => p + 1);
                 setCurrentTime(0);
-                window.setTimeout(() => {
+                clearPlayTimer();
+                const currentController = abortRef.current;
+                playTimerRef.current = window.setTimeout(() => {
+                  playTimerRef.current = null;
+                  if (!mountedRef.current || currentController?.signal.aborted) {
+                    return;
+                  }
                   audioRef.current?.play().catch(() => {
                     setPlaying(false);
                     onPlayingChange?.(false);

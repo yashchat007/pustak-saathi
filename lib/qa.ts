@@ -522,7 +522,25 @@ export function findSupportingSentence(source: string, hints: string[]): string 
     return "";
   }
   const hintTokens = new Set<string>();
+  const translitEntityTokens = new Set<string>();
   for (const hint of hints) {
+    const rawWords = hint
+      .toLowerCase()
+      .split(/[^\p{L}\p{M}\p{N}]+/u)
+      .map((w) => w.trim())
+      .filter((w) => w.length > 1 && !STOP_HINT_TOKENS.has(w));
+    for (const word of rawWords) {
+      if (/[\u0900-\u097F]/.test(word)) {
+        const latin = transliterateDevanagariToLatin(word).replace(/[^a-z0-9]/g, "");
+        if (latin.length >= 4) {
+          translitEntityTokens.add(latin);
+          const skel = phoneticSkeleton(latin);
+          if (skel.length >= 3) {
+            translitEntityTokens.add(`ph:${skel}`);
+          }
+        }
+      }
+    }
     for (const token of tokenize(hint)) {
       if (!STOP_HINT_TOKENS.has(token)) {
         hintTokens.add(token);
@@ -540,11 +558,15 @@ export function findSupportingSentence(source: string, hints: string[]): string 
     const sentTokens = new Set(tokenize(sentence));
     let shared = 0;
     let longestShared = 0;
+    let entityBoost = 0;
     for (const token of hintTokens) {
       if (sentTokens.has(token)) {
         shared += 1;
         if (token.length > longestShared) {
           longestShared = token.length;
+        }
+        if (translitEntityTokens.has(token)) {
+          entityBoost += 3.5;
         }
       }
     }
@@ -559,7 +581,7 @@ export function findSupportingSentence(source: string, hints: string[]): string 
       continue;
     }
     const ratio = shared / Math.min(sentTokens.size || 1, hintTokens.size);
-    const score = shared * 2 + ratio;
+    const score = shared * 2 + ratio + entityBoost;
     if (score > bestScore || (score === bestScore && shared > bestShared)) {
       bestScore = score;
       bestShared = shared;

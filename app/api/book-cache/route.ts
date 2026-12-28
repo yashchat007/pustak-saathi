@@ -78,6 +78,9 @@ export async function POST(request: Request): Promise<Response> {
     if (!(file instanceof File)) {
       return jsonError("A book file is required.", 400);
     }
+    if (file.size > MAX_PDF_BYTES) {
+      return jsonError("That file is too large for this app (max 25 MB).", 413);
+    }
     const extractedText = typeof form.get("extractedText") === "string" ? String(form.get("extractedText")).trim() : "";
     const languageRaw = typeof form.get("language") === "string" ? String(form.get("language")).trim() : "";
     let language: string | null = null;
@@ -89,6 +92,9 @@ export async function POST(request: Request): Promise<Response> {
       language = parsedLanguage.value;
     }
     const bytes = Buffer.from(await file.arrayBuffer());
+    if (bytes.byteLength > MAX_PDF_BYTES) {
+      return jsonError("That file is too large for this app (max 25 MB).", 413);
+    }
     const hash = await sha256PrefixFromBytes(bytes);
     const claimed = typeof form.get("hash") === "string" ? String(form.get("hash")).trim() : "";
     if (claimed && claimed !== hash) {
