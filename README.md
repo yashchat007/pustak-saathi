@@ -155,3 +155,5 @@ npm test
 ## Built with
 
 Next.js, React, TypeScript, PDF.js, Postgres and Sarvam AI.
+
+Built for the Sarvam Year-End Hackathon 2026.
