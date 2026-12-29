@@ -155,3 +155,5 @@ npm test
 ## Built with
 
 Next.js, React, TypeScript, PDF.js, Postgres and Sarvam AI.
+
+Summaries, translations, quizzes and audio are cached in Postgres, keyed by a hash of the book file, so a book is only processed once.
